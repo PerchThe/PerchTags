@@ -26,6 +26,11 @@ gui-tag-status:
   favourited: "&f⭐ &eFavourited"
   equipped: "&f» &eEquipped"
 
+gui-tag-description-extra:
+  - ''
+  - '&eShift click &fto favourite.'
+  - '&eClick here&f to apply!'
+
 gui-text:
   back-button: "&#FFBB00&lBack"
   next-page: "&#FFBB00Next Page"

@@ -1,6 +1,10 @@
 package perch.tags;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -60,6 +64,39 @@ public class Main extends JavaPlugin {
 
         if (!(new File(dir, "custom.yml")).exists()) saveResource("categories/custom.yml", false);
         if (!(new File(dir, "favourites.yml")).exists()) saveResource("categories/favourites.yml", false);
+    }
+
+    public Component getTagComponentById(String uniqueId) {
+        if (uniqueId == null || uniqueId.isEmpty()) return Component.empty();
+
+        Tag tag = tagManager.getTagById(uniqueId);
+        if (tag == null) return Component.empty();
+
+        String raw = tag.getDisplay();
+        String cleaned = raw != null && raw.startsWith("-") ? raw.substring(1) : raw;
+
+        String legacyDisplay = ColorUtils.translate(cleaned == null ? "" : cleaned);
+        Component display = LegacyComponentSerializer.legacySection().deserialize(legacyDisplay);
+
+        String desc = tag.getDescription();
+        if (desc == null || desc.isEmpty()) return display;
+
+        String[] lines = desc.split("\n", -1);
+        Component hover = Component.empty();
+        for (int i = 0; i < lines.length; i++) {
+            String legacyLine = ColorUtils.translate(lines[i] == null ? "" : lines[i]);
+            hover = hover.append(LegacyComponentSerializer.legacySection().deserialize(legacyLine));
+            if (i + 1 < lines.length) hover = hover.append(Component.newline());
+        }
+
+        return display.hoverEvent(HoverEvent.showText(hover));
+    }
+
+    public Component getActiveTagComponent(Player player) {
+        if (player == null) return Component.empty();
+        String stored = guiManager.getActiveTagId(player);
+        if (stored == null || stored.isEmpty()) return Component.empty();
+        return getTagComponentById(stored);
     }
 
     public static Main getInstance() { return instance; }

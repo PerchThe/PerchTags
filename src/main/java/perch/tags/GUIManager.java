@@ -29,7 +29,7 @@ import java.util.Set;
 
 public class GUIManager implements Listener {
     private final Main plugin;
-    private final NamespacedKey categoryKey, activeTagKey, favoriteKey, pageKey, tagIdKey, navActionKey;
+    private final NamespacedKey categoryKey, activeTagKey, favoriteKey, pageKey, tagIdKey, navActionKey, viewAllKey;
 
     public GUIManager(Main plugin) {
         this.plugin = plugin;
@@ -39,6 +39,7 @@ public class GUIManager implements Listener {
         this.pageKey = new NamespacedKey(plugin, "current_page");
         this.tagIdKey = new NamespacedKey(plugin, "tag_unique_id");
         this.navActionKey = new NamespacedKey(plugin, "nav_action");
+        this.viewAllKey = new NamespacedKey(plugin, "view_all_mode");
     }
 
     public static class PerchMenuHolder implements InventoryHolder {
@@ -82,7 +83,19 @@ public class GUIManager implements Listener {
         return v == null ? fallback : v;
     }
 
+    private List<String> getGuiExtraDescription() {
+        List<String> extra = plugin.getConfig().getStringList("gui-tag-description-extra");
+        if (extra != null && !extra.isEmpty()) return extra;
+        List<String> fallback = new ArrayList<>();
+        fallback.add("");
+        fallback.add("&eShift click &fto favourite.");
+        fallback.add("&eClick here&f to apply!");
+        return fallback;
+    }
+
     public void openMainMenu(Player player) {
+        player.getPersistentDataContainer().remove(viewAllKey);
+
         int size = plugin.getConfig().getInt("main-menu.size", 27);
         Inventory gui = Bukkit.createInventory(new PerchMenuHolder(), size, format(player, plugin.getConfig().getString("main-menu.title")));
 
@@ -127,6 +140,8 @@ public class GUIManager implements Listener {
         player.getPersistentDataContainer().set(pageKey, PersistentDataType.INTEGER, page);
         player.getPersistentDataContainer().set(categoryKey, PersistentDataType.STRING, categoryName);
 
+        boolean viewAll = player.getPersistentDataContainer().has(viewAllKey, PersistentDataType.BYTE);
+
         List<String> playerFavorites = getFavorites(player);
         List<Tag> tagsToDisplay = new ArrayList<>();
 
@@ -139,8 +154,8 @@ public class GUIManager implements Listener {
             List<Tag> tags = plugin.getTagManager().getTags(categoryName);
             if (tags != null) {
                 for (Tag t : tags) {
-                    String basePerm = t.getPermission().split(":")[0];
-                    if (player.hasPermission(basePerm) || player.isOp()) tagsToDisplay.add(t);
+                    boolean hasPerm = plugin.getTagManager().hasTagPermission(player, t);
+                    if (hasPerm || viewAll) tagsToDisplay.add(t);
                 }
             }
         }
@@ -158,38 +173,114 @@ public class GUIManager implements Listener {
         int endIdx = Math.min(startIdx + per, tagsToDisplay.size());
         int slot = start;
 
+        List<String> guiExtra = getGuiExtraDescription();
+
         for (int i = startIdx; i < endIdx; i++) {
             Tag tag = tagsToDisplay.get(i);
+            boolean hasPerm = plugin.getTagManager().hasTagPermission(player, tag);
+
             boolean isEquipped = tag.getPermission().equals(activeId);
             boolean isFav = playerFavorites.contains(tag.getPermission());
 
-            ItemStack item = new ItemStack(isEquipped ? Material.NETHER_STAR : tag.getIcon());
+            ItemStack item;
+            if (!hasPerm) {
+                item = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
+            } else {
+                item = new ItemStack(isEquipped ? Material.NETHER_STAR : tag.getIcon());
+            }
+
             ItemMeta meta = item.getItemMeta();
             if (meta != null) {
-                meta.setDisplayName(format(player, stripNoSpacePrefix(tag.getDisplay())));
-                if (isFav) {
-                    meta.addEnchant(Enchantment.UNBREAKING, 1, true);
-                    meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
-                }
+                String cleanName = stripNoSpacePrefix(tag.getDisplay());
+                meta.setDisplayName(format(player, cleanName));
 
                 List<String> loreRaw = new ArrayList<>();
-                for (String line : tag.getDescription().split("\n")) loreRaw.add("&#AAAAAA" + line);
 
-                if (isFav || isEquipped) {
-                    loreRaw.add(spacerLine);
-                    if (isFav) loreRaw.add(favLine);
-                    if (isEquipped) loreRaw.add(eqLine);
+                String desc = tag.getDescription();
+                if (desc != null && !desc.isEmpty()) {
+                    for (String line : desc.split("\n")) {
+                        loreRaw.add("&#AAAAAA" + line);
+                    }
+                }
+
+                for (String line : guiExtra) {
+                    loreRaw.add(line);
+                }
+
+                if (!hasPerm) {
+                    loreRaw.add("");
+                    loreRaw.add("&8»&7 Not Owned");
+                } else {
+                    if (isFav) {
+                        meta.addEnchant(Enchantment.UNBREAKING, 1, true);
+                        meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
+                    }
+
+                    if (isFav || isEquipped) {
+                        loreRaw.add(spacerLine);
+                        if (isFav) loreRaw.add(favLine);
+                        if (isEquipped) loreRaw.add(eqLine);
+                    }
+
+                    meta.getPersistentDataContainer().set(tagIdKey, PersistentDataType.STRING, tag.getPermission());
                 }
 
                 meta.setLore(format(player, loreRaw));
-                meta.getPersistentDataContainer().set(tagIdKey, PersistentDataType.STRING, tag.getPermission());
                 item.setItemMeta(meta);
+
                 if (slot <= end) gui.setItem(slot++, item);
             }
         }
 
         handleNavigation(player, gui, categoryName, page, endIdx, tagsToDisplay.size());
+        renderViewAllButton(player, gui, categoryName, viewAll, size);
         player.openInventory(gui);
+    }
+
+    private void renderViewAllButton(Player player, Inventory gui, String categoryName, boolean isActive, int menuSize) {
+        ConfigurationSection global = plugin.getConfig().getConfigurationSection("view-all-button");
+        ConfigurationSection local = plugin.getTagManager().getViewAllSettings(categoryName);
+        int slot = (local != null && local.contains("slot")) ? local.getInt("slot")
+                : (global != null ? global.getInt("slot", menuSize - 1) : menuSize - 1);
+
+        if (slot < 0 || slot >= menuSize) return;
+
+        String matOnName = (local != null && local.contains("material-on")) ? local.getString("material-on")
+                : (global != null ? global.getString("material-on", "LIME_STAINED_GLASS_PANE") : "LIME_STAINED_GLASS_PANE");
+
+        String matOffName = (local != null && local.contains("material-off")) ? local.getString("material-off")
+                : (global != null ? global.getString("material-off", "RED_STAINED_GLASS_PANE") : "RED_STAINED_GLASS_PANE");
+
+        Material mat = getSafeMaterial(isActive ? matOnName : matOffName, Material.RED_STAINED_GLASS_PANE);
+        ItemStack item = new ItemStack(mat);
+        ItemMeta meta = item.getItemMeta();
+
+        if (meta != null) {
+            String displayName = (local != null && local.contains("display-name")) ? local.getString("display-name")
+                    : (global != null ? global.getString("display-name", "&e&lView All Tags") : "&e&lView All Tags");
+
+            meta.setDisplayName(format(player, displayName));
+
+            List<String> loreRaw = (local != null && local.contains("lore")) ? local.getStringList("lore")
+                    : (global != null ? global.getStringList("lore") : new ArrayList<>());
+
+            if (loreRaw.isEmpty()) {
+                loreRaw.add("&7Toggle to see all tags,");
+                loreRaw.add("&7even ones you don't own.");
+                loreRaw.add(" ");
+                loreRaw.add("{status}");
+            }
+
+            String statusText = isActive ? "&a&l✔ SHOWING ALL" : "&c&l✖ SHOWING OWNED";
+            List<String> finalLore = new ArrayList<>();
+            for (String line : loreRaw) finalLore.add(line.replace("{status}", statusText));
+
+            meta.setLore(format(player, finalLore));
+            meta.getPersistentDataContainer().set(navActionKey, PersistentDataType.STRING, "toggle_view");
+            item.setItemMeta(meta);
+        }
+
+        gui.setItem(slot, item);
     }
 
     private void handleNavigation(Player player, Inventory gui, String cat, int page, int endIdx, int total) {
@@ -260,8 +351,18 @@ public class GUIManager implements Listener {
                 case "next" -> openTagMenu(player, category, currentPage + 1);
                 case "prev" -> openTagMenu(player, category, Math.max(0, currentPage - 1));
                 case "clear" -> { removeActiveTag(player); player.closeInventory(); }
+                case "toggle_view" -> {
+                    if (player.getPersistentDataContainer().has(viewAllKey, PersistentDataType.BYTE)) {
+                        player.getPersistentDataContainer().remove(viewAllKey);
+                        playSound(player, "click");
+                    } else {
+                        player.getPersistentDataContainer().set(viewAllKey, PersistentDataType.BYTE, (byte) 1);
+                        playSound(player, "equip");
+                    }
+                    openTagMenu(player, category, 0);
+                }
             }
-            if (!action.equals("clear")) playSound(player, "click");
+            if (!action.equals("clear") && !action.equals("toggle_view")) playSound(player, "click");
             return;
         }
 
@@ -308,7 +409,7 @@ public class GUIManager implements Listener {
 
     private void playSound(Player p, String key) {
         ConfigurationSection s = plugin.getConfig().getConfigurationSection("sounds." + key);
-        if (s != null) p.playSound(p.getLocation(), Sound.valueOf(s.getString("sound")), (float)s.getDouble("volume"), (float)s.getDouble("pitch"));
+        if (s != null) p.playSound(p.getLocation(), Sound.valueOf(s.getString("sound")), (float) s.getDouble("volume"), (float) s.getDouble("pitch"));
     }
 
     private void applyDecorations(Player player, Inventory gui, ConfigurationSection s, int size) {

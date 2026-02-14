@@ -30,6 +30,10 @@ public class TagManager {
     private final Map<String, Integer> categoryBackSlots = new HashMap<>();
     private final Map<String, List<String>> categoryDescriptions = new HashMap<>();
     private final Map<String, ConfigurationSection> categoryDecos = new HashMap<>();
+
+    // Map for view-all settings
+    private final Map<String, ConfigurationSection> viewAllSettings = new HashMap<>();
+
     private final Map<String, String> categoryTypes = new HashMap<>();
     private final Map<String, String> categoryMenuTitles = new HashMap<>();
     private final Map<String, Integer> startSlots = new HashMap<>(), endSlots = new HashMap<>(), nextSlots = new HashMap<>(), prevSlots = new HashMap<>();
@@ -47,6 +51,7 @@ public class TagManager {
         categoryMenuSizes.clear();
         categoryBackSlots.clear();
         categoryDecos.clear();
+        viewAllSettings.clear();
         categoryTypes.clear();
         categoryMenuTitles.clear();
         startSlots.clear();
@@ -93,7 +98,14 @@ public class TagManager {
             categoryBackSlots.put(display, config.getInt("back-button-slot", 0));
             prevSlots.put(display, config.getInt("prev-page-slot", 1));
             nextSlots.put(display, config.getInt("next-page-slot", 8));
+
             categoryDecos.put(display, config.getConfigurationSection("decorations"));
+
+            // LOAD VIEW-ALL SETTINGS
+            if (config.isConfigurationSection("view-all-button")) {
+                viewAllSettings.put(display, config.getConfigurationSection("view-all-button"));
+            }
+
             startSlots.put(display, config.getInt("start-page-slot", 10));
             endSlots.put(display, config.getInt("end-page-slot", 43));
 
@@ -146,48 +158,39 @@ public class TagManager {
         return (m == null) ? fallback : m;
     }
 
-    public List<Tag> getTags(String category) {
-        return categories.getOrDefault(category, new ArrayList<>());
+    // Helper to check permission cleanly
+    public boolean hasTagPermission(Player player, Tag tag) {
+        if (player.isOp()) return true;
+        String basePerm = tag.getPermission().split(":")[0];
+        return player.hasPermission(basePerm);
     }
 
-    public Tag getTagById(String uniqueId) {
-        if (uniqueId == null) return null;
-        return tagsById.get(uniqueId);
-    }
-
-    public int countTotalTags(String categoryDisplay) {
-        return getTags(categoryDisplay).size();
-    }
+    public List<Tag> getTags(String category) { return categories.getOrDefault(category, new ArrayList<>()); }
+    public Tag getTagById(String uniqueId) { if (uniqueId == null) return null; return tagsById.get(uniqueId); }
+    public int countTotalTags(String categoryDisplay) { return getTags(categoryDisplay).size(); }
 
     public int countUnlockedTags(Player player, String categoryDisplay) {
         List<Tag> tags = getTags(categoryDisplay);
         int count = 0;
         for (Tag t : tags) {
-            String basePerm = t.getPermission().split(":")[0];
-            if (player.isOp() || player.hasPermission(basePerm)) count++;
+            if (hasTagPermission(player, t)) count++;
         }
         return count;
     }
 
     public String findCategoryDisplay(String input) {
         if (input == null) return null;
-
         String norm = input.replace('_', ' ').trim();
         if (categories.containsKey(norm)) return norm;
-
         for (String key : categories.keySet()) {
             if (key.equalsIgnoreCase(norm)) return key;
             String plain = ChatColor.stripColor(ColorUtils.translate(key));
             if (plain != null && plain.equalsIgnoreCase(norm)) return key;
         }
-
         return null;
     }
 
-    public String getMenuTitle(String categoryDisplay) {
-        return categoryMenuTitles.getOrDefault(categoryDisplay, categoryDisplay);
-    }
-
+    public String getMenuTitle(String categoryDisplay) { return categoryMenuTitles.getOrDefault(categoryDisplay, categoryDisplay); }
     public List<String> getCategoryDescription(String display) { return categoryDescriptions.getOrDefault(display, new ArrayList<>()); }
     public String getCategoryType(String display) { return categoryTypes.getOrDefault(display, "DEFAULT"); }
     public Map<String, List<Tag>> getCategories() { return categories; }
@@ -196,6 +199,7 @@ public class TagManager {
     public int getMenuSize(String category) { return categoryMenuSizes.getOrDefault(category, 54); }
     public int getBackSlot(String category) { return categoryBackSlots.getOrDefault(category, 0); }
     public ConfigurationSection getDecos(String category) { return categoryDecos.get(category); }
+    public ConfigurationSection getViewAllSettings(String category) { return viewAllSettings.get(category); }
     public int getStartSlot(String cat) { return startSlots.getOrDefault(cat, 10); }
     public int getEndSlot(String cat) { return endSlots.getOrDefault(cat, 43); }
     public int getNextSlot(String cat) { return nextSlots.getOrDefault(cat, 8); }
