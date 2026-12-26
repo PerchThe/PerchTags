@@ -53,7 +53,7 @@ sounds:
   remove: { sound: "BLOCK_ANVIL_BREAK", volume: 0.8, pitch: 1.0 }
 
 main-menu:
-  title: "&#FFBB00PerchTags Categories"
+  title: "&#FFBB00EvergreenTags Categories"
   size: 27
   decorations:
     yellow_stained_glass_pane:

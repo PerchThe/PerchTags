@@ -1,35 +1,36 @@
-name: PerchTags
+name: EvergreenTags
 version: 1.0
-main: perch.tags.Main
+author: KayaLambrex
+main: ever.green.tags.Main
 api-version: '1.21'
 depend: [PlaceholderAPI]
 
 commands:
   tags:
-    description: Main command for PerchTags.
+    description: Main command for EvergreenTags
     usage: /tags [add|reload|clearfavorites]
 
 permissions:
-  perchtags.use:
+  evergreentags.use:
     description: Allows a player to open the tags menu.
     default: true
 
-  perchtags.admin:
-    description: Admin access for PerchTags.
+  evergreentags.admin:
+    description: Admin access for EvergreenTags.
     default: op
     children:
-      perchtags.reload: true
-      perchtags.clearfavorites: true
-      perchtags.add: true
+      evergreentags.reload: true
+      evergreentags.clearfavorites: true
+      evergreentags.add: true
 
-  perchtags.add:
+  evergreentags.add:
     description: Allows adding tags via the virtual book editor.
     default: op
 
-  perchtags.reload:
+  evergreentags.reload:
     description: Allows an admin to reload the plugin configuration.
     default: op
 
-  perchtags.clearfavorites:
+  evergreentags.clearfavorites:
     description: Allows an admin to clear a player's favorite list.
     default: op

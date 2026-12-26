@@ -1,4 +1,4 @@
-package perch.tags;
+package ever.green.tags;
 
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -142,7 +142,7 @@ public class TagManager {
             categories.put(display, tagsList);
         }
 
-        plugin.getLogger().info("PerchTags loaded " + totalTags + " tags across " + categories.size() + " categories");
+        plugin.getLogger().info("EvergreenTags loaded " + totalTags + " tags across " + categories.size() + " categories");
     }
 
     private FileConfiguration loadYamlStrict(File file) throws IOException, InvalidConfigurationException {

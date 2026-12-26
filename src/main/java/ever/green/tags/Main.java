@@ -1,4 +1,4 @@
-package perch.tags;
+package ever.green.tags;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.HoverEvent;

@@ -1,4 +1,4 @@
-package perch.tags;
+package ever.green.tags;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
 import org.bukkit.Bukkit;
@@ -51,7 +51,7 @@ public class AddTagCommand implements Listener {
     }
 
     public boolean handle(Player player, String[] args) {
-        if (!player.hasPermission("perchtags.add") && !player.hasPermission("perchtags.admin")) {
+        if (!player.hasPermission("evergreentags.add") && !player.hasPermission("evergreentags.admin")) {
             send(player, "no-permission", "&cNo permission.");
             return true;
         }

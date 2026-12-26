@@ -1,4 +1,4 @@
-package perch.tags;
+package ever.green.tags;
 
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.entity.Player;
@@ -11,8 +11,8 @@ public class TagExpansion extends PlaceholderExpansion {
 
     public TagExpansion(Main plugin) { this.plugin = plugin; }
 
-    @Override public @NotNull String getIdentifier() { return "perchtags"; }
-    @Override public @NotNull String getAuthor() { return "Perch"; }
+    @Override public @NotNull String getIdentifier() { return "evergreentags"; }
+    @Override public @NotNull String getAuthor() { return "Evergreen"; }
     @Override public @NotNull String getVersion() { return "1.0"; }
     @Override public boolean persist() { return true; }
 

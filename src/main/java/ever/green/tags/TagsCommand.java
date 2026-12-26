@@ -1,4 +1,4 @@
-package perch.tags;
+package ever.green.tags;
 
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
@@ -39,7 +39,7 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
         }
 
         if (args[0].equalsIgnoreCase("reload")) {
-            if (!player.hasPermission("perchtags.reload")) {
+            if (!player.hasPermission("evergreentags.reload")) {
                 player.sendMessage(ColorUtils.translate("&cNo permission."));
                 return true;
             }
@@ -49,12 +49,12 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
         }
 
         if (args[0].equalsIgnoreCase("clearfavorites")) {
-            if (!player.hasPermission("perchtags.clearfavorites")) {
+            if (!player.hasPermission("evergreentags.clearfavorites")) {
                 player.sendMessage(ColorUtils.translate("&cNo permission."));
                 return true;
             }
             if (args.length < 2) {
-                player.sendMessage(ColorUtils.translate("&cUsage: /perchtags clearfavorites <player>"));
+                player.sendMessage(ColorUtils.translate("&cUsage: /evergreentags clearfavorites <player>"));
                 return true;
             }
             Player target = Bukkit.getPlayer(args[1]);
@@ -76,9 +76,9 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
         List<String> completions = new ArrayList<>();
 
         if (args.length == 1) {
-            if (sender.hasPermission("perchtags.add") || sender.hasPermission("perchtags.admin")) completions.add("add");
-            if (sender.hasPermission("perchtags.reload")) completions.add("reload");
-            if (sender.hasPermission("perchtags.clearfavorites")) completions.add("clearfavorites");
+            if (sender.hasPermission("evergreentags.add") || sender.hasPermission("evergreentags.admin")) completions.add("add");
+            if (sender.hasPermission("evergreentags.reload")) completions.add("reload");
+            if (sender.hasPermission("evergreentags.clearfavorites")) completions.add("clearfavorites");
             return filterPrefix(completions, args[0]);
         }
 

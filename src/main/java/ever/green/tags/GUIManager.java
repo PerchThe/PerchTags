@@ -1,4 +1,4 @@
-package perch.tags;
+package ever.green.tags;
 
 import me.clip.placeholderapi.PlaceholderAPI;
 import org.bukkit.Bukkit;
@@ -42,14 +42,14 @@ public class GUIManager implements Listener {
         this.viewAllKey = new NamespacedKey(plugin, "view_all_mode");
     }
 
-    public static class PerchMenuHolder implements InventoryHolder {
+    public static class EvergreenMenuHolder implements InventoryHolder {
         @Override public @NotNull Inventory getInventory() { return null; }
     }
 
     public void closeAllMenus() {
         for (Player p : Bukkit.getOnlinePlayers()) {
             Inventory top = p.getOpenInventory().getTopInventory();
-            if (top != null && top.getHolder() instanceof PerchMenuHolder) p.closeInventory();
+            if (top != null && top.getHolder() instanceof EvergreenMenuHolder) p.closeInventory();
         }
     }
 
@@ -97,7 +97,7 @@ public class GUIManager implements Listener {
         player.getPersistentDataContainer().remove(viewAllKey);
 
         int size = plugin.getConfig().getInt("main-menu.size", 27);
-        Inventory gui = Bukkit.createInventory(new PerchMenuHolder(), size, format(player, plugin.getConfig().getString("main-menu.title")));
+        Inventory gui = Bukkit.createInventory(new EvergreenMenuHolder(), size, format(player, plugin.getConfig().getString("main-menu.title")));
 
         applyDecorations(player, gui, plugin.getConfig().getConfigurationSection("main-menu.decorations"), size);
         renderClearButton(player, gui, size);
@@ -132,7 +132,7 @@ public class GUIManager implements Listener {
     public void openTagMenu(Player player, String categoryName, int page) {
         int size = plugin.getTagManager().getMenuSize(categoryName);
         String title = plugin.getTagManager().getMenuTitle(categoryName);
-        Inventory gui = Bukkit.createInventory(new PerchMenuHolder(), size, format(player, title));
+        Inventory gui = Bukkit.createInventory(new EvergreenMenuHolder(), size, format(player, title));
 
         applyDecorations(player, gui, plugin.getTagManager().getDecos(categoryName), size);
         renderClearButton(player, gui, size);
@@ -333,7 +333,7 @@ public class GUIManager implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onInventoryClick(InventoryClickEvent event) {
-        if (!(event.getInventory().getHolder() instanceof PerchMenuHolder)) return;
+        if (!(event.getInventory().getHolder() instanceof EvergreenMenuHolder)) return;
         event.setCancelled(true);
 
         Player player = (Player) event.getWhoClicked();
@@ -434,7 +434,7 @@ public class GUIManager implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onInventoryDrag(InventoryDragEvent e) {
-        if (e.getInventory().getHolder() instanceof PerchMenuHolder) e.setCancelled(true);
+        if (e.getInventory().getHolder() instanceof EvergreenMenuHolder) e.setCancelled(true);
     }
 
     public void setActiveTagId(Player p, String uniqueId) {
