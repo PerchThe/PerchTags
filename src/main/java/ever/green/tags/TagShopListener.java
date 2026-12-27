@@ -109,10 +109,9 @@ public class TagShopListener implements Listener {
 
             recentWarnings.put(warnKey, now);
             Component warnMsg = MiniMessage.miniMessage().deserialize(
-                    "<#ffaa00>⚠ <white>You already own this tag! <gray>Try buying again within 1 minute if you still want to purchase it."
+                    "<#7db597>You already own this tag! <white>Buy again within <#48ab76>1 minute <white>to confirm."
             );
             cancelEvent(event, warnMsg);
-            player.sendMessage(warnMsg);
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f);
         } catch (Throwable t) {
             plugin.getLogger().warning("TagShopListener error: " + t.getMessage());
