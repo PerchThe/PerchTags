@@ -38,6 +38,7 @@ public class TagShopListener implements Listener {
     private final Main plugin;
     private final Map<String, Long> recentWarnings = new ConcurrentHashMap<>();
     private final Map<String, String> voucherPermCache = new ConcurrentHashMap<>();
+    private Class<? extends Event> targetEventClass;
 
     public TagShopListener(Main plugin) {
         this.plugin = plugin;
@@ -63,11 +64,16 @@ public class TagShopListener implements Listener {
             plugin.getLogger().warning("QuickShop ShopPurchaseEvent class not found; duplicate tag purchase warning disabled.");
             return;
         }
+        this.targetEventClass = eventClass;
         Bukkit.getPluginManager().registerEvent(
                 eventClass,
                 this,
                 EventPriority.HIGH,
-                (listener, event) -> handlePurchaseEvent(event),
+                (listener, event) -> {
+                    if (targetEventClass.isInstance(event)) {
+                        handlePurchaseEvent(event);
+                    }
+                },
                 plugin,
                 true
         );
