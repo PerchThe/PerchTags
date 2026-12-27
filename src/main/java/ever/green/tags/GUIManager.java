@@ -29,7 +29,7 @@ import java.util.Set;
 
 public class GUIManager implements Listener {
     private final Main plugin;
-    private final NamespacedKey categoryKey, activeTagKey, favoriteKey, pageKey, tagIdKey, navActionKey, viewAllKey;
+    private final NamespacedKey categoryKey, activeTagKey, favoriteKey, pageKey, tagIdKey, navActionKey, viewAllKey, sortRecentKey, unlockTimesKey;
 
     public GUIManager(Main plugin) {
         this.plugin = plugin;
@@ -40,6 +40,8 @@ public class GUIManager implements Listener {
         this.tagIdKey = new NamespacedKey(plugin, "tag_unique_id");
         this.navActionKey = new NamespacedKey(plugin, "nav_action");
         this.viewAllKey = new NamespacedKey(plugin, "view_all_mode");
+        this.sortRecentKey = new NamespacedKey(plugin, "sort_recent_mode");
+        this.unlockTimesKey = new NamespacedKey(plugin, "tag_unlock_times");
     }
 
     public static class EvergreenMenuHolder implements InventoryHolder {
@@ -141,6 +143,8 @@ public class GUIManager implements Listener {
         player.getPersistentDataContainer().set(categoryKey, PersistentDataType.STRING, categoryName);
 
         boolean viewAll = player.getPersistentDataContainer().has(viewAllKey, PersistentDataType.BYTE);
+        boolean sortRecent = player.getPersistentDataContainer().has(sortRecentKey, PersistentDataType.BYTE);
+        java.util.Map<String, Long> unlockTimes = syncAndGetUnlockTimes(player);
 
         List<String> playerFavorites = getFavorites(player);
         List<Tag> tagsToDisplay = new ArrayList<>();
@@ -158,6 +162,23 @@ public class GUIManager implements Listener {
                     if (hasPerm || viewAll) tagsToDisplay.add(t);
                 }
             }
+        }
+
+        if (sortRecent && !tagsToDisplay.isEmpty()) {
+            java.util.Map<String, Integer> originalOrder = new java.util.HashMap<>();
+            for (int idx = 0; idx < tagsToDisplay.size(); idx++) {
+                originalOrder.put(tagsToDisplay.get(idx).getPermission(), idx);
+            }
+            tagsToDisplay.sort((a, b) -> {
+                long ta = unlockTimes.getOrDefault(a.getPermission(), 0L);
+                long tb = unlockTimes.getOrDefault(b.getPermission(), 0L);
+                int cmp = Long.compare(tb, ta);
+                if (cmp != 0) return cmp;
+                return Integer.compare(
+                        originalOrder.getOrDefault(b.getPermission(), 0),
+                        originalOrder.getOrDefault(a.getPermission(), 0)
+                );
+            });
         }
 
         String activeId = getActiveTagId(player);
@@ -275,8 +296,11 @@ public class GUIManager implements Listener {
             }
 
             String statusText = isActive ? "&a&l✔ SHOWING ALL" : "&c&l✖ SHOWING OWNED";
+            boolean sortRecent = player.getPersistentDataContainer().has(sortRecentKey, PersistentDataType.BYTE);
             List<String> finalLore = new ArrayList<>();
             for (String line : loreRaw) finalLore.add(line.replace("{status}", statusText));
+            finalLore.add("");
+            finalLore.add("&#7db597Right-click &fto sort: " + (sortRecent ? "&#48ab76Most Recent" : "&fDefault"));
 
             meta.setLore(format(player, finalLore));
             meta.getPersistentDataContainer().set(navActionKey, PersistentDataType.STRING, "toggle_view");
@@ -355,12 +379,22 @@ public class GUIManager implements Listener {
                 case "prev" -> openTagMenu(player, category, Math.max(0, currentPage - 1));
                 case "clear" -> { removeActiveTag(player); player.closeInventory(); }
                 case "toggle_view" -> {
-                    if (player.getPersistentDataContainer().has(viewAllKey, PersistentDataType.BYTE)) {
-                        player.getPersistentDataContainer().remove(viewAllKey);
-                        playSound(player, "click");
+                    if (event.isRightClick()) {
+                        if (player.getPersistentDataContainer().has(sortRecentKey, PersistentDataType.BYTE)) {
+                            player.getPersistentDataContainer().remove(sortRecentKey);
+                            playSound(player, "click");
+                        } else {
+                            player.getPersistentDataContainer().set(sortRecentKey, PersistentDataType.BYTE, (byte) 1);
+                            playSound(player, "equip");
+                        }
                     } else {
-                        player.getPersistentDataContainer().set(viewAllKey, PersistentDataType.BYTE, (byte) 1);
-                        playSound(player, "equip");
+                        if (player.getPersistentDataContainer().has(viewAllKey, PersistentDataType.BYTE)) {
+                            player.getPersistentDataContainer().remove(viewAllKey);
+                            playSound(player, "click");
+                        } else {
+                            player.getPersistentDataContainer().set(viewAllKey, PersistentDataType.BYTE, (byte) 1);
+                            playSound(player, "equip");
+                        }
                     }
                     openTagMenu(player, category, 0);
                 }
@@ -390,6 +424,46 @@ public class GUIManager implements Listener {
             openTagMenu(player, selectedCat, 0);
             playSound(player, "click");
         }
+    }
+
+    private java.util.Map<String, Long> syncAndGetUnlockTimes(Player player) {
+        java.util.Map<String, Long> map = new java.util.LinkedHashMap<>();
+        String raw = player.getPersistentDataContainer().get(unlockTimesKey, PersistentDataType.STRING);
+        boolean firstInit = (raw == null);
+        if (raw != null && !raw.isEmpty()) {
+            for (String entry : raw.split(",")) {
+                int eq = entry.lastIndexOf('=');
+                if (eq > 0 && eq < entry.length() - 1) {
+                    try {
+                        map.put(entry.substring(0, eq), Long.parseLong(entry.substring(eq + 1)));
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+
+        long now = System.currentTimeMillis();
+        boolean changed = false;
+        long seed = 1L;
+        for (List<Tag> catTags : plugin.getTagManager().getCategories().values()) {
+            if (catTags == null) continue;
+            for (Tag t : catTags) {
+                if (plugin.getTagManager().hasTagPermission(player, t) && !map.containsKey(t.getPermission())) {
+                    // On first init, seed existing tags with small ascending values so newly earned tags later always sort first
+                    map.put(t.getPermission(), firstInit ? seed++ : now);
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed) {
+            StringBuilder sb = new StringBuilder();
+            for (java.util.Map.Entry<String, Long> e : map.entrySet()) {
+                if (sb.length() > 0) sb.append(',');
+                sb.append(e.getKey()).append('=').append(e.getValue());
+            }
+            player.getPersistentDataContainer().set(unlockTimesKey, PersistentDataType.STRING, sb.toString());
+        }
+        return map;
     }
 
     public void toggleFavorite(Player player, String id) {
