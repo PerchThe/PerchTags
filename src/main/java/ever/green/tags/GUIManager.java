@@ -33,15 +33,16 @@ public class GUIManager implements Listener {
 
     public GUIManager(Main plugin) {
         this.plugin = plugin;
-        this.categoryKey = new NamespacedKey(plugin, "category_id");
-        this.activeTagKey = new NamespacedKey(plugin, "active_tag");
-        this.favoriteKey = new NamespacedKey(plugin, "favorite_tags");
-        this.pageKey = new NamespacedKey(plugin, "current_page");
-        this.tagIdKey = new NamespacedKey(plugin, "tag_unique_id");
-        this.navActionKey = new NamespacedKey(plugin, "nav_action");
-        this.viewAllKey = new NamespacedKey(plugin, "view_all_mode");
-        this.sortRecentKey = new NamespacedKey(plugin, "sort_recent_mode");
-        this.unlockTimesKey = new NamespacedKey(plugin, "tag_unlock_times");
+        // Keep exact legacy namespace ("perchtags") so all player equipped tags, favorites, and unlock times stay 100% intact
+        this.categoryKey = new NamespacedKey("perchtags", "category_id");
+        this.activeTagKey = new NamespacedKey("perchtags", "active_tag");
+        this.favoriteKey = new NamespacedKey("perchtags", "favorite_tags");
+        this.pageKey = new NamespacedKey("perchtags", "current_page");
+        this.tagIdKey = new NamespacedKey("perchtags", "tag_unique_id");
+        this.navActionKey = new NamespacedKey("perchtags", "nav_action");
+        this.viewAllKey = new NamespacedKey("perchtags", "view_all_mode");
+        this.sortRecentKey = new NamespacedKey("perchtags", "sort_recent_mode");
+        this.unlockTimesKey = new NamespacedKey("perchtags", "tag_unlock_times");
     }
 
     public static class EvergreenMenuHolder implements InventoryHolder {

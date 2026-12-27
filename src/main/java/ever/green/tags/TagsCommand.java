@@ -46,7 +46,7 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
             plugin.reloadPlugin();
-            sender.sendMessage(ColorUtils.translate("&aPerchTags reloaded!"));
+            sender.sendMessage(ColorUtils.translate("&aEvergreenTags reloaded!"));
             return true;
         }
 
