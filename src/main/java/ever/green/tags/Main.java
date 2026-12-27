@@ -36,7 +36,7 @@ public class Main extends JavaPlugin {
 
         if (getServer().getPluginManager().getPlugin("QuickShop-Hikari") != null
                 || getServer().getPluginManager().getPlugin("QuickShop") != null) {
-            getServer().getPluginManager().registerEvents(new TagShopListener(this), this);
+            new TagShopListener(this).register();
         }
 
         if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {

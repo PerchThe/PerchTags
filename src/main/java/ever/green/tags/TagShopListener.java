@@ -1,7 +1,5 @@
 package ever.green.tags;
 
-import com.ghostchu.quickshop.api.event.ShopPurchaseEvent;
-import com.ghostchu.quickshop.api.shop.Shop;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -13,7 +11,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
@@ -22,9 +20,12 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.io.File;
+import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -42,45 +43,129 @@ public class TagShopListener implements Listener {
         this.plugin = plugin;
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onShopPurchase(ShopPurchaseEvent event) {
-        Shop shop = event.getShop();
-        if (shop == null || !shop.isSelling()) return;
-
-        Player player = event.getPlayer();
-        if (player == null) player = Bukkit.getPlayer(event.getPurchaser());
-        if (player == null) return;
-
-        ItemStack item = shop.getItem();
-        if (item == null || !item.hasItemMeta()) return;
-
-        String tagPerm = resolveTagPermissionFromItem(item);
-        if (tagPerm == null || tagPerm.isEmpty()) return;
-
-        if (!playerOwnsTag(player, tagPerm)) return;
-
-        String warnKey = player.getUniqueId() + ":" + shop.getShopId();
-        long now = System.currentTimeMillis();
-        Long lastWarn = recentWarnings.get(warnKey);
-        if (lastWarn != null && (now - lastWarn) <= CONFIRM_WINDOW_MS) {
-            recentWarnings.remove(warnKey);
+    @SuppressWarnings("unchecked")
+    public void register() {
+        String[] candidates = {
+                "com.ghostchu.quickshop.api.event.economy.ShopPurchaseEvent",
+                "com.ghostchu.quickshop.api.event.ShopPurchaseEvent"
+        };
+        Class<? extends Event> eventClass = null;
+        for (String name : candidates) {
+            try {
+                Class<?> c = Class.forName(name);
+                if (Event.class.isAssignableFrom(c)) {
+                    eventClass = (Class<? extends Event>) c;
+                    break;
+                }
+            } catch (ClassNotFoundException ignored) {}
+        }
+        if (eventClass == null) {
+            plugin.getLogger().warning("QuickShop ShopPurchaseEvent class not found; duplicate tag purchase warning disabled.");
             return;
         }
-
-        recentWarnings.put(warnKey, now);
-        Component warnMsg = MiniMessage.miniMessage().deserialize(
-                "<#ffaa00>⚠ <white>You already own this tag! <gray>Try buying again within 1 minute if you still want to purchase it."
+        Bukkit.getPluginManager().registerEvent(
+                eventClass,
+                this,
+                EventPriority.HIGH,
+                (listener, event) -> handlePurchaseEvent(event),
+                plugin,
+                true
         );
-        event.setCancelled(true, warnMsg);
-        player.sendMessage(warnMsg);
-        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f);
+        plugin.getLogger().info("Hooked QuickShop (" + eventClass.getName() + ") for duplicate tag warnings.");
+    }
+
+    private void handlePurchaseEvent(Event event) {
+        try {
+            Object shop = event.getClass().getMethod("getShop").invoke(event);
+            if (shop == null) return;
+            Boolean isSelling = (Boolean) shop.getClass().getMethod("isSelling").invoke(shop);
+            if (!Boolean.TRUE.equals(isSelling)) return;
+
+            Player player = resolvePlayer(event);
+            if (player == null) return;
+
+            Object itemObj = shop.getClass().getMethod("getItem").invoke(shop);
+            if (!(itemObj instanceof ItemStack item) || !item.hasItemMeta()) return;
+
+            String tagPerm = resolveTagPermissionFromItem(item);
+            if (tagPerm == null || tagPerm.isEmpty()) return;
+
+            if (!playerOwnsTag(player, tagPerm)) return;
+
+            Object shopId = shop.getClass().getMethod("getShopId").invoke(shop);
+            String warnKey = player.getUniqueId() + ":" + shopId;
+            long now = System.currentTimeMillis();
+            Long lastWarn = recentWarnings.get(warnKey);
+            if (lastWarn != null && (now - lastWarn) <= CONFIRM_WINDOW_MS) {
+                recentWarnings.remove(warnKey);
+                return;
+            }
+
+            recentWarnings.put(warnKey, now);
+            Component warnMsg = MiniMessage.miniMessage().deserialize(
+                    "<#ffaa00>⚠ <white>You already own this tag! <gray>Try buying again within 1 minute if you still want to purchase it."
+            );
+            cancelEvent(event, warnMsg);
+            player.sendMessage(warnMsg);
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f);
+        } catch (Throwable t) {
+            plugin.getLogger().warning("TagShopListener error: " + t.getMessage());
+        }
+    }
+
+    private Player resolvePlayer(Event event) {
+        try {
+            Method m = event.getClass().getMethod("getPurchaser");
+            Object val = m.invoke(event);
+            if (val instanceof UUID uuid) {
+                return Bukkit.getPlayer(uuid);
+            }
+            if (val != null) {
+                // QuickShop 6.x QUser -> getBukkitPlayer() returns Optional<Player>
+                try {
+                    Object opt = val.getClass().getMethod("getBukkitPlayer").invoke(val);
+                    if (opt instanceof Optional<?> o && o.isPresent() && o.get() instanceof Player p) {
+                        return p;
+                    }
+                } catch (NoSuchMethodException ignored) {}
+                try {
+                    Object uuid = val.getClass().getMethod("getUniqueId").invoke(val);
+                    if (uuid instanceof UUID u) return Bukkit.getPlayer(u);
+                } catch (NoSuchMethodException ignored) {}
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Object p = event.getClass().getMethod("getPlayer").invoke(event);
+            if (p instanceof Player pl) return pl;
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private void cancelEvent(Event event, Component reason) {
+        for (Method m : event.getClass().getMethods()) {
+            if (m.getName().equals("setCancelled") && m.getParameterCount() == 2) {
+                Class<?> p1 = m.getParameterTypes()[1];
+                try {
+                    if (p1.isInstance(reason)) {
+                        m.invoke(event, true, reason);
+                        return;
+                    }
+                    if (p1 == String.class) {
+                        m.invoke(event, true, PlainTextComponentSerializer.plainText().serialize(reason));
+                        return;
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        try {
+            event.getClass().getMethod("setCancelled", boolean.class).invoke(event, true);
+        } catch (Throwable ignored) {}
     }
 
     private boolean playerOwnsTag(Player player, String basePerm) {
         if (!player.isOp()) {
             return player.hasPermission(basePerm);
         }
-        // For OPs (who inherit *), check explicit LuckPerms node so admins aren't falsely blocked on every tag
         if (Bukkit.getPluginManager().getPlugin("LuckPerms") != null) {
             try {
                 LuckPerms lp = LuckPermsProvider.get();
@@ -98,7 +183,6 @@ public class TagShopListener implements Listener {
         ItemMeta meta = item.getItemMeta();
         if (meta == null) return null;
 
-        // 1. Check PDC voucher identifiers (PerchVouchers / CrazyVouchers / etc.)
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
         for (NamespacedKey key : pdc.getKeys()) {
             String ns = key.getNamespace().toLowerCase(Locale.ENGLISH);
@@ -114,7 +198,6 @@ public class TagShopListener implements Listener {
             }
         }
 
-        // 2. Fallback: match item display name / lore against loaded Tag display names (for tag vouchers/name tags)
         String plainName = meta.hasDisplayName() && meta.displayName() != null
                 ? PlainTextComponentSerializer.plainText().serialize(meta.displayName())
                 : "";
