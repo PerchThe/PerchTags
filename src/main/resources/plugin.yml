@@ -4,6 +4,7 @@ author: KayaLambrex
 main: ever.green.tags.Main
 api-version: '1.21'
 depend: [PlaceholderAPI]
+softdepend: [LuckPerms, QuickShop-Hikari]
 
 commands:
   tags:
