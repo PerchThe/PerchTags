@@ -121,11 +121,17 @@ public class TagStatsManager {
         for (String perm : perms) {
             if (!plugin.isEnabled()) return;
             try {
-                Map<UUID, ?> matches = lp.getUserManager()
+                Map<UUID, java.util.Collection<net.luckperms.api.node.Node>> matches = lp.getUserManager()
                         .searchAll(NodeMatcher.key(perm))
                         .join();
                 if (matches != null) {
-                    ownerCounts.put(perm.toLowerCase(), matches.size());
+                    int activeOwners = 0;
+                    for (java.util.Collection<net.luckperms.api.node.Node> nodes : matches.values()) {
+                        if (nodes != null && nodes.stream().anyMatch(net.luckperms.api.node.Node::getValue)) {
+                            activeOwners++;
+                        }
+                    }
+                    ownerCounts.put(perm.toLowerCase(), activeOwners);
                 }
             } catch (Throwable ignored) {}
         }
