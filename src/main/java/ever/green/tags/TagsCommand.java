@@ -5,6 +5,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -15,8 +16,13 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
 
+import java.io.File;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -50,24 +56,12 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
             if (args.length < 2) {
-                sender.sendMessage(ColorUtils.translate("&cUsage: /tags takevoucher <player>"));
+                sender.sendMessage(ColorUtils.translate("&cUsage: /tags takevoucher <player> [requestId]"));
                 return true;
             }
-            Player target = Bukkit.getPlayerExact(args[1]);
-            if (target == null) {
-                target = Bukkit.getPlayer(args[1]);
-            }
-            if (target == null || !target.isOnline()) {
-                sender.sendMessage(ColorUtils.translate("&e" + args[1] + " is offline; no voucher removed."));
-                return true;
-            }
-            String location = consumeCustomTagVoucher(target);
-            if (location != null) {
-                target.sendMessage(ColorUtils.translate("&aYour Custom Tag Voucher has been redeemed!"));
-                sender.sendMessage(ColorUtils.translate("&aRedeemed 1 Custom Tag Voucher from " + target.getName() + " (" + location + ")."));
-            } else {
-                sender.sendMessage(ColorUtils.translate("&eNo Custom Tag Voucher found in " + target.getName() + "'s inventory or ender chest."));
-            }
+            String targetName = args[1];
+            String reqId = args.length >= 3 ? args[2] : null;
+            handleTakeVoucher(sender, targetName, reqId);
             return true;
         }
 
@@ -91,7 +85,7 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
         }
 
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("Console usage: /tags reload | /tags takevoucher <player> | /tags clearfavorites <player>");
+            sender.sendMessage("Console usage: /tags reload | /tags takevoucher <player> [requestId] | /tags clearfavorites <player>");
             return true;
         }
 
@@ -106,6 +100,119 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
 
         plugin.getGUIManager().openMainMenu(player);
         return true;
+    }
+
+    private void handleTakeVoucher(CommandSender sender, String targetName, String reqId) {
+        // 1. Check if player is online
+        Player online = Bukkit.getPlayerExact(targetName);
+        if (online == null) {
+            online = Bukkit.getPlayer(targetName);
+        }
+        if (online != null && online.isOnline()) {
+            String location = consumeCustomTagVoucher(online);
+            if (location != null) {
+                online.sendMessage(ColorUtils.translate("&aYour Custom Tag Voucher has been redeemed!"));
+                sender.sendMessage(ColorUtils.translate("&aRedeemed 1 Custom Tag Voucher from " + online.getName() + " (" + location + ")."));
+                writeVoucherResult(reqId, "OK", location);
+            } else {
+                String msg = "No Custom Tag Voucher found in " + online.getName() + "'s inventory or ender chest.";
+                sender.sendMessage(ColorUtils.translate("&e" + msg));
+                writeVoucherResult(reqId, "NOT_FOUND", msg);
+            }
+            return;
+        }
+
+        // 2. Player is offline — check via OpenInv!
+        Plugin openInv = Bukkit.getPluginManager().getPlugin("OpenInv");
+        if (openInv == null || !openInv.isEnabled()) {
+            String msg = targetName + " is offline and OpenInv is not available.";
+            sender.sendMessage(ColorUtils.translate("&c" + msg));
+            writeVoucherResult(reqId, "NOT_FOUND", msg);
+            return;
+        }
+
+        try {
+            Method matchPlayer = openInv.getClass().getMethod("matchPlayer", String.class);
+            OfflinePlayer offline = (OfflinePlayer) matchPlayer.invoke(openInv, targetName);
+            if (offline == null || (!offline.hasPlayedBefore() && !offline.isOnline())) {
+                String msg = "Player " + targetName + " has never joined the server.";
+                sender.sendMessage(ColorUtils.translate("&c" + msg));
+                writeVoucherResult(reqId, "NOT_FOUND", msg);
+                return;
+            }
+
+            Method loadPlayer = openInv.getClass().getMethod("loadPlayer", OfflinePlayer.class);
+            Player loaded = (Player) loadPlayer.invoke(openInv, offline);
+            if (loaded == null) {
+                String msg = "Could not load offline data for " + targetName + " via OpenInv.";
+                sender.sendMessage(ColorUtils.translate("&c" + msg));
+                writeVoucherResult(reqId, "NOT_FOUND", msg);
+                return;
+            }
+
+            String foundLocation = null;
+            try {
+                // Check special inventory (includes storage + offhand)
+                Method getSpecInv = openInv.getClass().getMethod("getSpecialInventory", Player.class, boolean.class);
+                Object specInv = getSpecInv.invoke(openInv, loaded, false);
+                if (specInv != null) {
+                    Inventory bukkitInv = (Inventory) specInv.getClass().getMethod("getBukkitInventory").invoke(specInv);
+                    if (bukkitInv != null && removeOneVoucherFromInventory(bukkitInv)) {
+                        foundLocation = "offline inventory";
+                    }
+                }
+                if (foundLocation == null && removeOneVoucherFromInventory(loaded.getInventory())) {
+                    foundLocation = "offline inventory";
+                }
+
+                // Check special ender chest
+                if (foundLocation == null) {
+                    Method getSpecEnder = openInv.getClass().getMethod("getSpecialEnderChest", Player.class, boolean.class);
+                    Object specEnder = getSpecEnder.invoke(openInv, loaded, false);
+                    if (specEnder != null) {
+                        Inventory bukkitEnder = (Inventory) specEnder.getClass().getMethod("getBukkitInventory").invoke(specEnder);
+                        if (bukkitEnder != null && removeOneVoucherFromInventory(bukkitEnder)) {
+                            foundLocation = "offline ender chest";
+                        }
+                    }
+                }
+                if (foundLocation == null && removeOneVoucherFromInventory(loaded.getEnderChest())) {
+                    foundLocation = "offline ender chest";
+                }
+
+                if (foundLocation != null) {
+                    loaded.saveData();
+                    sender.sendMessage(ColorUtils.translate("&aRedeemed 1 Custom Tag Voucher from " + targetName + " (" + foundLocation + ")."));
+                    writeVoucherResult(reqId, "OK", foundLocation);
+                } else {
+                    String msg = "No Custom Tag Voucher found in " + targetName + "'s offline inventory or ender chest.";
+                    sender.sendMessage(ColorUtils.translate("&e" + msg));
+                    writeVoucherResult(reqId, "NOT_FOUND", msg);
+                }
+            } finally {
+                try {
+                    Method unload = openInv.getClass().getMethod("unload", OfflinePlayer.class);
+                    unload.invoke(openInv, offline);
+                } catch (Exception ignored) {
+                }
+            }
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            String msg = "OpenInv check failed for " + targetName + ": " + ex.getMessage();
+            sender.sendMessage(ColorUtils.translate("&c" + msg));
+            writeVoucherResult(reqId, "NOT_FOUND", msg);
+        }
+    }
+
+    private void writeVoucherResult(String reqId, String status, String detail) {
+        if (reqId == null || reqId.isEmpty()) return;
+        try {
+            File file = new File(plugin.getDataFolder(), "voucher_result.txt");
+            String line = reqId + ":" + status + ":" + detail;
+            Files.writeString(file.toPath(), line, StandardCharsets.UTF_8);
+        } catch (Exception ex) {
+            plugin.getLogger().warning("Failed to write voucher_result.txt: " + ex.getMessage());
+        }
     }
 
     private boolean hasAdminPerm(CommandSender sender, String perm1, String perm2) {
@@ -135,6 +242,7 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
     }
 
     private boolean removeOneVoucherFromInventory(Inventory inv) {
+        if (inv == null) return false;
         for (int i = 0; i < inv.getSize(); i++) {
             ItemStack item = inv.getItem(i);
             if (!isCustomTagVoucher(item)) continue;
@@ -165,7 +273,7 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
             }
         }
 
-        // 2. Fallback: match exact display name + lore of Tag_custom.yml
+        // 2. Fallback: match display name + lore of Tag_custom.yml
         Component displayComp = meta.displayName();
         if (displayComp == null) return false;
         String plainName = PlainTextComponentSerializer.plainText().serialize(displayComp).toLowerCase(Locale.ROOT);
