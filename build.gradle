@@ -7,14 +7,18 @@ group = 'ever.green.tags'
 version = '1.0.0'
 
 repositories {
+    mavenLocal()
     mavenCentral()
     maven { url = "https://repo.papermc.io/repository/maven-public/" }
     maven { url = "https://repo.extendedclip.com/content/repositories/placeholderapi/" }
+    maven { url = "https://repo.codemc.io/repository/maven-public/" }
 }
 
 dependencies {
     compileOnly "io.papermc.paper:paper-api:1.21-R0.1-SNAPSHOT"
     compileOnly "me.clip:placeholderapi:2.11.5"
+    compileOnly "net.luckperms:api:5.4"
+    compileOnly "com.ghostchu:quickshop-hikari-api:3.6.1.5"
 }
 
 def targetJavaVersion = 21

@@ -165,6 +165,26 @@ public class TagManager {
         return player.hasPermission(basePerm);
     }
 
+    public java.util.Set<String> getAllUniqueBasePermissions() {
+        java.util.Set<String> set = new java.util.LinkedHashSet<>();
+        for (Tag t : tagsById.values()) {
+            String base = t.getPermission().split(":")[0].toLowerCase();
+            if (!base.isEmpty()) set.add(base);
+        }
+        return set;
+    }
+
+    public boolean isKnownBasePermission(String basePerm) {
+        if (basePerm == null) return false;
+        String lower = basePerm.toLowerCase();
+        for (Tag t : tagsById.values()) {
+            if (t.getPermission().split(":")[0].equalsIgnoreCase(lower)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public List<Tag> getTags(String category) { return categories.getOrDefault(category, new ArrayList<>()); }
     public Tag getTagById(String uniqueId) { if (uniqueId == null) return null; return tagsById.get(uniqueId); }
     public int countTotalTags(String categoryDisplay) { return getTags(categoryDisplay).size(); }

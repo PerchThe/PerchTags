@@ -14,6 +14,7 @@ public class Main extends JavaPlugin {
     private TagManager tagManager;
     private GUIManager guiManager;
     private AddTagCommand addTagCommand;
+    private TagStatsManager tagStatsManager;
 
     @Override
     public void onEnable() {
@@ -24,11 +25,19 @@ public class Main extends JavaPlugin {
         this.tagManager = new TagManager(this);
         this.tagManager.load();
 
+        this.tagStatsManager = new TagStatsManager(this);
+        this.tagStatsManager.start();
+
         this.guiManager = new GUIManager(this);
         getServer().getPluginManager().registerEvents(this.guiManager, this);
 
         this.addTagCommand = new AddTagCommand(this);
         getServer().getPluginManager().registerEvents(this.addTagCommand, this);
+
+        if (getServer().getPluginManager().getPlugin("QuickShop-Hikari") != null
+                || getServer().getPluginManager().getPlugin("QuickShop") != null) {
+            getServer().getPluginManager().registerEvents(new TagShopListener(this), this);
+        }
 
         if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
             new TagExpansion(this).register();
@@ -50,11 +59,15 @@ public class Main extends JavaPlugin {
     @Override
     public void onDisable() {
         if (this.guiManager != null) this.guiManager.closeAllMenus();
+        if (this.tagStatsManager != null) this.tagStatsManager.shutdown();
     }
 
     public void reloadPlugin() {
         reloadConfig();
         this.tagManager.load();
+        if (this.tagStatsManager != null) {
+            getServer().getScheduler().runTaskAsynchronously(this, () -> this.tagStatsManager.refreshOwnerCountsAsync());
+        }
     }
 
     private void createFolders() {
@@ -115,4 +128,5 @@ public class Main extends JavaPlugin {
     public TagManager getTagManager() { return tagManager; }
     public GUIManager getGUIManager() { return guiManager; }
     public AddTagCommand getAddTagCommand() { return addTagCommand; }
+    public TagStatsManager getTagStatsManager() { return tagStatsManager; }
 }

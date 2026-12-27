@@ -231,6 +231,14 @@ public class GUIManager implements Listener {
                     loreRaw.add(line);
                 }
 
+                if (plugin.getTagStatsManager() != null) {
+                    String basePerm = tag.getPermission().split(":")[0];
+                    int ownerCount = plugin.getTagStatsManager().getOwnerCount(basePerm);
+                    if (ownerCount >= 0) {
+                        loreRaw.add("&7Owned by: &#7db597" + ownerCount + (ownerCount == 1 ? " player" : " players"));
+                    }
+                }
+
                 if (!hasPerm) {
                     loreRaw.add("");
                     loreRaw.add("&8»&7 Not Owned");
@@ -444,13 +452,22 @@ public class GUIManager implements Listener {
         long now = System.currentTimeMillis();
         boolean changed = false;
         long seed = 1L;
+        TagStatsManager stats = plugin.getTagStatsManager();
         for (List<Tag> catTags : plugin.getTagManager().getCategories().values()) {
             if (catTags == null) continue;
             for (Tag t : catTags) {
-                if (plugin.getTagManager().hasTagPermission(player, t) && !map.containsKey(t.getPermission())) {
-                    // On first init, seed existing tags with small ascending values so newly earned tags later always sort first
-                    map.put(t.getPermission(), firstInit ? seed++ : now);
-                    changed = true;
+                if (plugin.getTagManager().hasTagPermission(player, t)) {
+                    String basePerm = t.getPermission().split(":")[0];
+                    long trackedEarned = stats != null ? stats.getEarnedTime(player.getUniqueId(), basePerm) : 0L;
+                    long existing = map.getOrDefault(t.getPermission(), 0L);
+                    if (trackedEarned > existing) {
+                        map.put(t.getPermission(), trackedEarned);
+                        changed = true;
+                    } else if (!map.containsKey(t.getPermission())) {
+                        // On first init, seed existing tags with small ascending values so newly earned tags later always sort first
+                        map.put(t.getPermission(), firstInit ? seed++ : now);
+                        changed = true;
+                    }
                 }
             }
         }
