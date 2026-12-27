@@ -267,6 +267,7 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
         // 1. Check CrazyVouchers PDC tag ("Tag_custom")
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
         for (NamespacedKey key : pdc.getKeys()) {
+            if (!pdc.has(key, PersistentDataType.STRING)) continue;
             String val = pdc.get(key, PersistentDataType.STRING);
             if (val != null && val.equalsIgnoreCase("Tag_custom")) {
                 return true;
