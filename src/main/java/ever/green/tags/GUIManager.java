@@ -192,7 +192,10 @@ public class GUIManager implements Listener {
             ItemMeta meta = item.getItemMeta();
             if (meta != null) {
                 String cleanName = stripNoSpacePrefix(tag.getDisplay());
-                meta.setDisplayName(format(player, cleanName));
+                net.kyori.adventure.text.Component displayComp = net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
+                        .deserialize(format(player, cleanName))
+                        .decorationIfAbsent(net.kyori.adventure.text.format.TextDecoration.ITALIC, net.kyori.adventure.text.format.TextDecoration.State.FALSE);
+                meta.displayName(Main.applyEvergreenSprites(displayComp, 4));
 
                 List<String> loreRaw = new ArrayList<>();
 

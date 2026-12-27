@@ -76,7 +76,8 @@ public class Main extends JavaPlugin {
         String cleaned = raw != null && raw.startsWith("-") ? raw.substring(1) : raw;
 
         String legacyDisplay = ColorUtils.translate(cleaned == null ? "" : cleaned);
-        Component display = LegacyComponentSerializer.legacySection().deserialize(legacyDisplay);
+        Component display = applyEvergreenSprites(
+                LegacyComponentSerializer.legacySection().deserialize(legacyDisplay), 4);
 
         String desc = tag.getDescription();
         if (desc == null || desc.isEmpty()) return display;
@@ -97,6 +98,17 @@ public class Main extends JavaPlugin {
         String stored = guiManager.getActiveTagId(player);
         if (stored == null || stored.isEmpty()) return Component.empty();
         return getTagComponentById(stored);
+    }
+
+    public static Component applyEvergreenSprites(Component input, int maxReplacements) {
+        if (input == null) return Component.empty();
+        try {
+            Class<?> utilClass = Class.forName("ever.green.util.SpriteUtil");
+            java.lang.reflect.Method method = utilClass.getMethod("applySprites", Component.class, int.class);
+            Object result = method.invoke(null, input, maxReplacements);
+            if (result instanceof Component c) return c;
+        } catch (Throwable ignored) {}
+        return input;
     }
 
     public static Main getInstance() { return instance; }
