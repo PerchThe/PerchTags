@@ -100,24 +100,53 @@ public class TagExpansion extends PlaceholderExpansion {
         return s.replace("\\", "\\\\").replace("'", "\\'");
     }
 
+    private static final String RESET_DECORATIONS = "<!bold><!italic><!underlined><!strikethrough><!obfuscated>";
+
     private String legacyToMiniMessage(String input) {
         if (input == null) return "";
         String s = input.replace('§', '&');
-
-        s = convertAmpHexToMini(s);
-        s = convertXHexToMini(s);
 
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
 
-            if (c == '&' && i + 1 < s.length()) {
-                char code = Character.toLowerCase(s.charAt(i + 1));
-                String tag = legacyCodeToMiniTag(code);
-                if (tag != null) {
-                    out.append(tag);
-                    i++;
-                    continue;
+            if (c == '&') {
+                // Handle &#RRGGBB inline so generated <#RRGGBB> is NOT escaped by '<' handling
+                if (i + 7 < s.length() && s.charAt(i + 1) == '#') {
+                    String hex = s.substring(i + 2, i + 8);
+                    if (isHex6(hex)) {
+                        out.append(RESET_DECORATIONS).append("<#").append(hex).append(">");
+                        i += 7;
+                        continue;
+                    }
+                }
+                // Handle &x&R&R&G&G&B&B inline
+                if (i + 13 < s.length() && (s.charAt(i + 1) == 'x' || s.charAt(i + 1) == 'X')) {
+                    StringBuilder hex = new StringBuilder(6);
+                    int idx = i + 2;
+                    boolean ok = true;
+                    for (int n = 0; n < 6; n++) {
+                        if (idx + 1 >= s.length() || s.charAt(idx) != '&') { ok = false; break; }
+                        char h = s.charAt(idx + 1);
+                        if (!isHexChar(h)) { ok = false; break; }
+                        hex.append(h);
+                        idx += 2;
+                    }
+                    if (ok && hex.length() == 6) {
+                        out.append(RESET_DECORATIONS).append("<#").append(hex).append(">");
+                        i = idx - 1;
+                        continue;
+                    }
+                }
+                // Handle standard &0-&f and formatting codes
+                if (i + 1 < s.length()) {
+                    char code = Character.toLowerCase(s.charAt(i + 1));
+                    String tag = legacyCodeToMiniTag(code);
+                    if (tag != null) {
+                        out.append(tag);
+                        i++;
+                        continue;
+                    }
                 }
             }
 
@@ -131,22 +160,22 @@ public class TagExpansion extends PlaceholderExpansion {
 
     private String legacyCodeToMiniTag(char code) {
         return switch (code) {
-            case '0' -> "<black>";
-            case '1' -> "<dark_blue>";
-            case '2' -> "<dark_green>";
-            case '3' -> "<dark_aqua>";
-            case '4' -> "<dark_red>";
-            case '5' -> "<dark_purple>";
-            case '6' -> "<gold>";
-            case '7' -> "<gray>";
-            case '8' -> "<dark_gray>";
-            case '9' -> "<blue>";
-            case 'a' -> "<green>";
-            case 'b' -> "<aqua>";
-            case 'c' -> "<red>";
-            case 'd' -> "<light_purple>";
-            case 'e' -> "<yellow>";
-            case 'f' -> "<white>";
+            case '0' -> RESET_DECORATIONS + "<black>";
+            case '1' -> RESET_DECORATIONS + "<dark_blue>";
+            case '2' -> RESET_DECORATIONS + "<dark_green>";
+            case '3' -> RESET_DECORATIONS + "<dark_aqua>";
+            case '4' -> RESET_DECORATIONS + "<dark_red>";
+            case '5' -> RESET_DECORATIONS + "<dark_purple>";
+            case '6' -> RESET_DECORATIONS + "<gold>";
+            case '7' -> RESET_DECORATIONS + "<gray>";
+            case '8' -> RESET_DECORATIONS + "<dark_gray>";
+            case '9' -> RESET_DECORATIONS + "<blue>";
+            case 'a' -> RESET_DECORATIONS + "<green>";
+            case 'b' -> RESET_DECORATIONS + "<aqua>";
+            case 'c' -> RESET_DECORATIONS + "<red>";
+            case 'd' -> RESET_DECORATIONS + "<light_purple>";
+            case 'e' -> RESET_DECORATIONS + "<yellow>";
+            case 'f' -> RESET_DECORATIONS + "<white>";
             case 'l' -> "<bold>";
             case 'o' -> "<italic>";
             case 'n' -> "<underlined>";
@@ -155,47 +184,6 @@ public class TagExpansion extends PlaceholderExpansion {
             case 'r' -> "<reset>";
             default -> null;
         };
-    }
-
-    private String convertAmpHexToMini(String s) {
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; i < s.length(); i++) {
-            if (s.charAt(i) == '&' && i + 7 < s.length() && s.charAt(i + 1) == '#') {
-                String hex = s.substring(i + 2, i + 8);
-                if (isHex6(hex)) {
-                    out.append("<#").append(hex).append(">");
-                    i += 7;
-                    continue;
-                }
-            }
-            out.append(s.charAt(i));
-        }
-        return out.toString();
-    }
-
-    private String convertXHexToMini(String s) {
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; i < s.length(); i++) {
-            if (i + 13 < s.length() && s.charAt(i) == '&' && (s.charAt(i + 1) == 'x' || s.charAt(i + 1) == 'X')) {
-                StringBuilder hex = new StringBuilder();
-                int idx = i + 2;
-                boolean ok = true;
-                for (int n = 0; n < 6; n++) {
-                    if (idx + 1 >= s.length() || s.charAt(idx) != '&') { ok = false; break; }
-                    char h = s.charAt(idx + 1);
-                    if (!isHexChar(h)) { ok = false; break; }
-                    hex.append(h);
-                    idx += 2;
-                }
-                if (ok && hex.length() == 6) {
-                    out.append("<#").append(hex).append(">");
-                    i = idx - 1;
-                    continue;
-                }
-            }
-            out.append(s.charAt(i));
-        }
-        return out.toString();
     }
 
     private boolean isHex6(String s) {

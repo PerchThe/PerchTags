@@ -12,61 +12,109 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 public class TagManager {
     private final Main plugin;
-    private final Map<String, List<Tag>> categories = new LinkedHashMap<>();
-    private final Map<String, Tag> tagsById = new HashMap<>();
-    private final Map<String, Material> categoryIcons = new HashMap<>();
-    private final Map<String, Integer> categorySlots = new HashMap<>();
-    private final Map<String, Integer> categoryMenuSizes = new HashMap<>();
-    private final Map<String, Integer> categoryBackSlots = new HashMap<>();
-    private final Map<String, List<String>> categoryDescriptions = new HashMap<>();
-    private final Map<String, ConfigurationSection> categoryDecos = new HashMap<>();
 
-    // Map for view-all settings
-    private final Map<String, ConfigurationSection> viewAllSettings = new HashMap<>();
+    private static final class Snapshot {
+        final Map<String, List<Tag>> categories;
+        final Map<String, Tag> tagsById;
+        final Set<String> knownBasePerms;
+        final Map<String, Material> categoryIcons;
+        final Map<String, Integer> categorySlots;
+        final Map<String, Integer> categoryMenuSizes;
+        final Map<String, Integer> categoryBackSlots;
+        final Map<String, List<String>> categoryDescriptions;
+        final Map<String, ConfigurationSection> categoryDecos;
+        final Map<String, ConfigurationSection> viewAllSettings;
+        final Map<String, String> categoryTypes;
+        final Map<String, String> categoryMenuTitles;
+        final Map<String, Integer> startSlots;
+        final Map<String, Integer> endSlots;
+        final Map<String, Integer> nextSlots;
+        final Map<String, Integer> prevSlots;
 
-    private final Map<String, String> categoryTypes = new HashMap<>();
-    private final Map<String, String> categoryMenuTitles = new HashMap<>();
-    private final Map<String, Integer> startSlots = new HashMap<>(), endSlots = new HashMap<>(), nextSlots = new HashMap<>(), prevSlots = new HashMap<>();
+        Snapshot(
+                Map<String, List<Tag>> categories,
+                Map<String, Tag> tagsById,
+                Set<String> knownBasePerms,
+                Map<String, Material> categoryIcons,
+                Map<String, Integer> categorySlots,
+                Map<String, Integer> categoryMenuSizes,
+                Map<String, Integer> categoryBackSlots,
+                Map<String, List<String>> categoryDescriptions,
+                Map<String, ConfigurationSection> categoryDecos,
+                Map<String, ConfigurationSection> viewAllSettings,
+                Map<String, String> categoryTypes,
+                Map<String, String> categoryMenuTitles,
+                Map<String, Integer> startSlots,
+                Map<String, Integer> endSlots,
+                Map<String, Integer> nextSlots,
+                Map<String, Integer> prevSlots
+        ) {
+            this.categories = Collections.unmodifiableMap(categories);
+            this.tagsById = Collections.unmodifiableMap(tagsById);
+            this.knownBasePerms = Collections.unmodifiableSet(knownBasePerms);
+            this.categoryIcons = Collections.unmodifiableMap(categoryIcons);
+            this.categorySlots = Collections.unmodifiableMap(categorySlots);
+            this.categoryMenuSizes = Collections.unmodifiableMap(categoryMenuSizes);
+            this.categoryBackSlots = Collections.unmodifiableMap(categoryBackSlots);
+            this.categoryDescriptions = Collections.unmodifiableMap(categoryDescriptions);
+            this.categoryDecos = Collections.unmodifiableMap(categoryDecos);
+            this.viewAllSettings = Collections.unmodifiableMap(viewAllSettings);
+            this.categoryTypes = Collections.unmodifiableMap(categoryTypes);
+            this.categoryMenuTitles = Collections.unmodifiableMap(categoryMenuTitles);
+            this.startSlots = Collections.unmodifiableMap(startSlots);
+            this.endSlots = Collections.unmodifiableMap(endSlots);
+            this.nextSlots = Collections.unmodifiableMap(nextSlots);
+            this.prevSlots = Collections.unmodifiableMap(prevSlots);
+        }
+
+        static Snapshot empty() {
+            return new Snapshot(
+                    Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                    Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()
+            );
+        }
+    }
+
+    private volatile Snapshot state = Snapshot.empty();
 
     public TagManager(Main plugin) {
         this.plugin = plugin;
     }
 
     public void load() {
-        categories.clear();
-        tagsById.clear();
-        categoryIcons.clear();
-        categorySlots.clear();
-        categoryDescriptions.clear();
-        categoryMenuSizes.clear();
-        categoryBackSlots.clear();
-        categoryDecos.clear();
-        viewAllSettings.clear();
-        categoryTypes.clear();
-        categoryMenuTitles.clear();
-        startSlots.clear();
-        endSlots.clear();
-        nextSlots.clear();
-        prevSlots.clear();
+        Map<String, List<Tag>> newCategories = new LinkedHashMap<>();
+        Map<String, Tag> newTagsById = new HashMap<>();
+        Set<String> newKnownBasePerms = new LinkedHashSet<>();
+        Map<String, Material> newCategoryIcons = new HashMap<>();
+        Map<String, Integer> newCategorySlots = new HashMap<>();
+        Map<String, Integer> newCategoryMenuSizes = new HashMap<>();
+        Map<String, Integer> newCategoryBackSlots = new HashMap<>();
+        Map<String, List<String>> newCategoryDescriptions = new HashMap<>();
+        Map<String, ConfigurationSection> newCategoryDecos = new HashMap<>();
+        Map<String, ConfigurationSection> newViewAllSettings = new HashMap<>();
+        Map<String, String> newCategoryTypes = new HashMap<>();
+        Map<String, String> newCategoryMenuTitles = new HashMap<>();
+        Map<String, Integer> newStartSlots = new HashMap<>();
+        Map<String, Integer> newEndSlots = new HashMap<>();
+        Map<String, Integer> newNextSlots = new HashMap<>();
+        Map<String, Integer> newPrevSlots = new HashMap<>();
 
         File dir = new File(plugin.getDataFolder(), "categories");
         if (!dir.exists() || !dir.isDirectory()) {
             dir.mkdirs();
+            this.state = Snapshot.empty();
             return;
         }
 
         File[] files = dir.listFiles((d, name) -> name.toLowerCase().endsWith(".yml"));
-        if (files == null) return;
+        if (files == null) {
+            this.state = Snapshot.empty();
+            return;
+        }
 
         Arrays.sort(files, Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER));
 
@@ -86,28 +134,28 @@ public class TagManager {
 
             String display = config.getString("category-display", categoryId);
 
-            categoryTypes.put(display, config.getString("type", "DEFAULT").toUpperCase());
-            categoryDescriptions.put(display, config.getStringList("description"));
-            categoryMenuTitles.put(display, config.getString("menu-title", display));
+            newCategoryTypes.put(display, config.getString("type", "DEFAULT").toUpperCase());
+            newCategoryDescriptions.put(display, List.copyOf(config.getStringList("description")));
+            newCategoryMenuTitles.put(display, config.getString("menu-title", display));
 
             List<String> defaultDesc = config.getStringList("default-description");
 
-            categoryIcons.put(display, getSafeMaterial(config.getString("icon"), Material.BOOK));
-            categorySlots.put(display, config.getInt("main-gui-slot", -1));
-            categoryMenuSizes.put(display, config.getInt("size", 54));
-            categoryBackSlots.put(display, config.getInt("back-button-slot", 0));
-            prevSlots.put(display, config.getInt("prev-page-slot", 1));
-            nextSlots.put(display, config.getInt("next-page-slot", 8));
+            newCategoryIcons.put(display, getSafeMaterial(config.getString("icon"), Material.BOOK));
+            newCategorySlots.put(display, config.getInt("main-gui-slot", -1));
+            newCategoryMenuSizes.put(display, config.getInt("size", 54));
+            newCategoryBackSlots.put(display, config.getInt("back-button-slot", 0));
+            newPrevSlots.put(display, config.getInt("prev-page-slot", 1));
+            newNextSlots.put(display, config.getInt("next-page-slot", 8));
 
-            categoryDecos.put(display, config.getConfigurationSection("decorations"));
+            ConfigurationSection decos = config.getConfigurationSection("decorations");
+            if (decos != null) newCategoryDecos.put(display, decos);
 
-            // LOAD VIEW-ALL SETTINGS
             if (config.isConfigurationSection("view-all-button")) {
-                viewAllSettings.put(display, config.getConfigurationSection("view-all-button"));
+                newViewAllSettings.put(display, config.getConfigurationSection("view-all-button"));
             }
 
-            startSlots.put(display, config.getInt("start-page-slot", 10));
-            endSlots.put(display, config.getInt("end-page-slot", 43));
+            newStartSlots.put(display, config.getInt("start-page-slot", 10));
+            newEndSlots.put(display, config.getInt("end-page-slot", 43));
 
             List<Tag> tagsList = new ArrayList<>();
             ConfigurationSection section = config.getConfigurationSection("tags");
@@ -132,17 +180,29 @@ public class TagManager {
 
                             Tag tag = new Tag(tagDisplay, uniqueId, String.join("\n", finalDesc), display, item);
                             tagsList.add(tag);
-                            tagsById.put(uniqueId, tag);
+                            newTagsById.put(uniqueId, tag);
+                            if (!finalPerm.isEmpty()) {
+                                newKnownBasePerms.add(finalPerm.toLowerCase(Locale.ROOT));
+                            }
                             totalTags++;
                         }
                     }
                 }
             }
 
-            categories.put(display, tagsList);
+            newCategories.put(display, List.copyOf(tagsList));
         }
 
-        plugin.getLogger().info("EvergreenTags loaded " + totalTags + " tags across " + categories.size() + " categories");
+        // Atomic swap so concurrent readers (chat, LuckPerms, async stats) never see partial state or throw CME
+        this.state = new Snapshot(
+                newCategories, newTagsById, newKnownBasePerms,
+                newCategoryIcons, newCategorySlots, newCategoryMenuSizes, newCategoryBackSlots,
+                newCategoryDescriptions, newCategoryDecos, newViewAllSettings,
+                newCategoryTypes, newCategoryMenuTitles,
+                newStartSlots, newEndSlots, newNextSlots, newPrevSlots
+        );
+
+        plugin.getLogger().info("EvergreenTags loaded " + totalTags + " tags across " + newCategories.size() + " categories");
     }
 
     private FileConfiguration loadYamlStrict(File file) throws IOException, InvalidConfigurationException {
@@ -158,35 +218,24 @@ public class TagManager {
         return (m == null) ? fallback : m;
     }
 
-    // Helper to check permission cleanly
     public boolean hasTagPermission(Player player, Tag tag) {
+        if (player == null || tag == null) return false;
         if (player.isOp()) return true;
         String basePerm = tag.getPermission().split(":")[0];
         return player.hasPermission(basePerm);
     }
 
-    public java.util.Set<String> getAllUniqueBasePermissions() {
-        java.util.Set<String> set = new java.util.LinkedHashSet<>();
-        for (Tag t : tagsById.values()) {
-            String base = t.getPermission().split(":")[0].toLowerCase();
-            if (!base.isEmpty()) set.add(base);
-        }
-        return set;
+    public Set<String> getAllUniqueBasePermissions() {
+        return state.knownBasePerms;
     }
 
     public boolean isKnownBasePermission(String basePerm) {
         if (basePerm == null) return false;
-        String lower = basePerm.toLowerCase();
-        for (Tag t : tagsById.values()) {
-            if (t.getPermission().split(":")[0].equalsIgnoreCase(lower)) {
-                return true;
-            }
-        }
-        return false;
+        return state.knownBasePerms.contains(basePerm.toLowerCase(Locale.ROOT));
     }
 
-    public List<Tag> getTags(String category) { return categories.getOrDefault(category, new ArrayList<>()); }
-    public Tag getTagById(String uniqueId) { if (uniqueId == null) return null; return tagsById.get(uniqueId); }
+    public List<Tag> getTags(String category) { return state.categories.getOrDefault(category, List.of()); }
+    public Tag getTagById(String uniqueId) { if (uniqueId == null) return null; return state.tagsById.get(uniqueId); }
     public int countTotalTags(String categoryDisplay) { return getTags(categoryDisplay).size(); }
 
     public int countUnlockedTags(Player player, String categoryDisplay) {
@@ -201,8 +250,9 @@ public class TagManager {
     public String findCategoryDisplay(String input) {
         if (input == null) return null;
         String norm = input.replace('_', ' ').trim();
-        if (categories.containsKey(norm)) return norm;
-        for (String key : categories.keySet()) {
+        Snapshot snap = this.state;
+        if (snap.categories.containsKey(norm)) return norm;
+        for (String key : snap.categories.keySet()) {
             if (key.equalsIgnoreCase(norm)) return key;
             String plain = ChatColor.stripColor(ColorUtils.translate(key));
             if (plain != null && plain.equalsIgnoreCase(norm)) return key;
@@ -210,19 +260,19 @@ public class TagManager {
         return null;
     }
 
-    public String getMenuTitle(String categoryDisplay) { return categoryMenuTitles.getOrDefault(categoryDisplay, categoryDisplay); }
-    public List<String> getCategoryDescription(String display) { return categoryDescriptions.getOrDefault(display, new ArrayList<>()); }
-    public String getCategoryType(String display) { return categoryTypes.getOrDefault(display, "DEFAULT"); }
-    public Map<String, List<Tag>> getCategories() { return categories; }
-    public Material getIcon(String category) { return categoryIcons.getOrDefault(category, Material.BOOK); }
-    public int getSlot(String category) { return categorySlots.getOrDefault(category, -1); }
-    public int getMenuSize(String category) { return categoryMenuSizes.getOrDefault(category, 54); }
-    public int getBackSlot(String category) { return categoryBackSlots.getOrDefault(category, 0); }
-    public ConfigurationSection getDecos(String category) { return categoryDecos.get(category); }
-    public ConfigurationSection getViewAllSettings(String category) { return viewAllSettings.get(category); }
-    public int getStartSlot(String cat) { return startSlots.getOrDefault(cat, 10); }
-    public int getEndSlot(String cat) { return endSlots.getOrDefault(cat, 43); }
-    public int getNextSlot(String cat) { return nextSlots.getOrDefault(cat, 8); }
-    public int getPrevSlot(String cat) { return prevSlots.getOrDefault(cat, 1); }
+    public String getMenuTitle(String categoryDisplay) { return state.categoryMenuTitles.getOrDefault(categoryDisplay, categoryDisplay); }
+    public List<String> getCategoryDescription(String display) { return state.categoryDescriptions.getOrDefault(display, List.of()); }
+    public String getCategoryType(String display) { return state.categoryTypes.getOrDefault(display, "DEFAULT"); }
+    public Map<String, List<Tag>> getCategories() { return state.categories; }
+    public Material getIcon(String category) { return state.categoryIcons.getOrDefault(category, Material.BOOK); }
+    public int getSlot(String category) { return state.categorySlots.getOrDefault(category, -1); }
+    public int getMenuSize(String category) { return state.categoryMenuSizes.getOrDefault(category, 54); }
+    public int getBackSlot(String category) { return state.categoryBackSlots.getOrDefault(category, 0); }
+    public ConfigurationSection getDecos(String category) { return state.categoryDecos.get(category); }
+    public ConfigurationSection getViewAllSettings(String category) { return state.viewAllSettings.get(category); }
+    public int getStartSlot(String cat) { return state.startSlots.getOrDefault(cat, 10); }
+    public int getEndSlot(String cat) { return state.endSlots.getOrDefault(cat, 43); }
+    public int getNextSlot(String cat) { return state.nextSlots.getOrDefault(cat, 8); }
+    public int getPrevSlot(String cat) { return state.prevSlots.getOrDefault(cat, 1); }
     public int getItemsPerPage(String cat) { return (getEndSlot(cat) - getStartSlot(cat)) + 1; }
 }

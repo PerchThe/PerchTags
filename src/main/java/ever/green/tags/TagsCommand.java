@@ -103,11 +103,8 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
     }
 
     private void handleTakeVoucher(CommandSender sender, String targetName, String reqId) {
-        // 1. Check if player is online
+        // 1. Check if player is online (EXACT match only — never prefix-match another online player!)
         Player online = Bukkit.getPlayerExact(targetName);
-        if (online == null) {
-            online = Bukkit.getPlayer(targetName);
-        }
         if (online != null && online.isOnline()) {
             String location = consumeCustomTagVoucher(online);
             if (location != null) {
@@ -264,7 +261,8 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
         ItemMeta meta = item.getItemMeta();
         if (meta == null) return false;
 
-        // 1. Check CrazyVouchers PDC tag ("Tag_custom")
+        // Require authentic CrazyVouchers / PerchVouchers PDC tag ("Tag_custom").
+        // PDC-less display-name/lore fallback removed so /rename + /lore cannot forge vouchers.
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
         for (NamespacedKey key : pdc.getKeys()) {
             if (!pdc.has(key, PersistentDataType.STRING)) continue;
@@ -274,21 +272,6 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
             }
         }
 
-        // 2. Fallback: match display name + lore of Tag_custom.yml
-        Component displayComp = meta.displayName();
-        if (displayComp == null) return false;
-        String plainName = PlainTextComponentSerializer.plainText().serialize(displayComp).toLowerCase(Locale.ROOT);
-        if (!plainName.contains("[custom]") || !plainName.contains("tag voucher")) {
-            return false;
-        }
-        List<Component> lore = meta.lore();
-        if (lore == null) return false;
-        for (Component line : lore) {
-            String plainLore = PlainTextComponentSerializer.plainText().serialize(line).toLowerCase(Locale.ROOT);
-            if (plainLore.contains("open a ticket")) {
-                return true;
-            }
-        }
         return false;
     }
 

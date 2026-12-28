@@ -4,6 +4,7 @@ import me.clip.placeholderapi.PlaceholderAPI;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.Sound;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.enchantments.Enchantment;
@@ -13,6 +14,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemFlag;
@@ -25,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 public class GUIManager implements Listener {
@@ -416,6 +419,12 @@ public class GUIManager implements Listener {
             String uniqueId = meta.getPersistentDataContainer().get(tagIdKey, PersistentDataType.STRING);
             if (uniqueId == null) return;
 
+            Tag targetTag = plugin.getTagManager().getTagById(uniqueId);
+            if (targetTag == null || !plugin.getTagManager().hasTagPermission(player, targetTag)) {
+                openTagMenu(player, category, currentPage);
+                return;
+            }
+
             if (event.isShiftClick()) {
                 toggleFavorite(player, uniqueId);
                 openTagMenu(player, category, currentPage);
@@ -502,9 +511,47 @@ public class GUIManager implements Listener {
         player.sendMessage(ColorUtils.translate(plugin.getConfig().getString("messages.tag-removed")));
     }
 
+    private Sound resolveSound(String rawName) {
+        if (rawName == null || rawName.isBlank()) return null;
+        String lower = rawName.trim().toLowerCase(Locale.ROOT);
+        NamespacedKey direct = NamespacedKey.fromString(lower);
+        if (direct != null) {
+            Sound s = Registry.SOUNDS.get(direct);
+            if (s != null) return s;
+        }
+        Sound dotted = Registry.SOUNDS.get(NamespacedKey.minecraft(lower.replace('_', '.')));
+        if (dotted != null) return dotted;
+        for (Sound s : Registry.SOUNDS) {
+            NamespacedKey key = Registry.SOUNDS.getKey(s);
+            if (key != null && key.getKey().replace('.', '_').equalsIgnoreCase(lower)) {
+                return s;
+            }
+        }
+        return null;
+    }
+
     private void playSound(Player p, String key) {
         ConfigurationSection s = plugin.getConfig().getConfigurationSection("sounds." + key);
-        if (s != null) p.playSound(p.getLocation(), Sound.valueOf(s.getString("sound")), (float) s.getDouble("volume"), (float) s.getDouble("pitch"));
+        if (s == null) return;
+        Sound sound = resolveSound(s.getString("sound"));
+        if (sound != null) {
+            p.playSound(p.getLocation(), sound, (float) s.getDouble("volume", 1.0), (float) s.getDouble("pitch", 1.0));
+        }
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        revalidateEquippedTag(event.getPlayer());
+    }
+
+    public void revalidateEquippedTag(Player p) {
+        if (p == null) return;
+        String stored = p.getPersistentDataContainer().getOrDefault(activeTagKey, PersistentDataType.STRING, "");
+        if (stored.isEmpty()) return;
+        Tag tag = plugin.getTagManager().getTagById(stored);
+        if (tag != null && !plugin.getTagManager().hasTagPermission(p, tag)) {
+            p.getPersistentDataContainer().remove(activeTagKey);
+        }
     }
 
     private void applyDecorations(Player player, Inventory gui, ConfigurationSection s, int size) {
@@ -544,7 +591,19 @@ public class GUIManager implements Listener {
     }
 
     public String getActiveTagId(Player p) {
-        return p.getPersistentDataContainer().getOrDefault(activeTagKey, PersistentDataType.STRING, "");
+        if (p == null) return "";
+        String stored = p.getPersistentDataContainer().getOrDefault(activeTagKey, PersistentDataType.STRING, "");
+        if (stored.isEmpty()) return "";
+        Tag tag = plugin.getTagManager().getTagById(stored);
+        if (tag != null && !plugin.getTagManager().hasTagPermission(p, tag)) {
+            if (Bukkit.isPrimaryThread()) {
+                p.getPersistentDataContainer().remove(activeTagKey);
+            } else {
+                Bukkit.getScheduler().runTask(plugin, () -> revalidateEquippedTag(p));
+            }
+            return "";
+        }
+        return stored;
     }
 
     public List<String> getFavorites(Player player) {
