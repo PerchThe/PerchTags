@@ -594,7 +594,8 @@ public class GUIManager implements Listener {
         if (p == null) return "";
         String stored = p.getPersistentDataContainer().getOrDefault(activeTagKey, PersistentDataType.STRING, "");
         if (stored.isEmpty()) return "";
-        Tag tag = plugin.getTagManager().getTagById(stored);
+        String canonical = plugin.getTagManager().resolveCanonicalId(stored);
+        Tag tag = plugin.getTagManager().getTagById(canonical);
         if (tag != null && !plugin.getTagManager().hasTagPermission(p, tag)) {
             if (Bukkit.isPrimaryThread()) {
                 p.getPersistentDataContainer().remove(activeTagKey);
@@ -603,12 +604,17 @@ public class GUIManager implements Listener {
             }
             return "";
         }
-        return stored;
+        return canonical != null ? canonical : stored;
     }
 
     public List<String> getFavorites(Player player) {
         String data = player.getPersistentDataContainer().get(favoriteKey, PersistentDataType.STRING);
         if (data == null || data.isEmpty()) return new ArrayList<>();
-        return new ArrayList<>(Arrays.asList(data.split(",")));
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        for (String id : data.split(",")) {
+            if (id == null || id.isEmpty()) continue;
+            out.add(plugin.getTagManager().resolveCanonicalId(id));
+        }
+        return new ArrayList<>(out);
     }
 }

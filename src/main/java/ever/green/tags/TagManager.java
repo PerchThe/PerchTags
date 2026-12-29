@@ -20,6 +20,7 @@ public class TagManager {
     private static final class Snapshot {
         final Map<String, List<Tag>> categories;
         final Map<String, Tag> tagsById;
+        final Map<String, String> legacyAliases;
         final Set<String> knownBasePerms;
         final Map<String, Material> categoryIcons;
         final Map<String, Integer> categorySlots;
@@ -38,6 +39,7 @@ public class TagManager {
         Snapshot(
                 Map<String, List<Tag>> categories,
                 Map<String, Tag> tagsById,
+                Map<String, String> legacyAliases,
                 Set<String> knownBasePerms,
                 Map<String, Material> categoryIcons,
                 Map<String, Integer> categorySlots,
@@ -55,6 +57,7 @@ public class TagManager {
         ) {
             this.categories = Collections.unmodifiableMap(categories);
             this.tagsById = Collections.unmodifiableMap(tagsById);
+            this.legacyAliases = Collections.unmodifiableMap(legacyAliases);
             this.knownBasePerms = Collections.unmodifiableSet(knownBasePerms);
             this.categoryIcons = Collections.unmodifiableMap(categoryIcons);
             this.categorySlots = Collections.unmodifiableMap(categorySlots);
@@ -73,7 +76,7 @@ public class TagManager {
 
         static Snapshot empty() {
             return new Snapshot(
-                    Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                    Map.of(), Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), Map.of(),
                     Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of()
             );
         }
@@ -88,6 +91,7 @@ public class TagManager {
     public void load() {
         Map<String, List<Tag>> newCategories = new LinkedHashMap<>();
         Map<String, Tag> newTagsById = new HashMap<>();
+        Map<String, String> newLegacyAliases = new HashMap<>();
         Set<String> newKnownBasePerms = new LinkedHashSet<>();
         Map<String, Material> newCategoryIcons = new HashMap<>();
         Map<String, Integer> newCategorySlots = new HashMap<>();
@@ -181,6 +185,12 @@ public class TagManager {
                             Tag tag = new Tag(tagDisplay, uniqueId, String.join("\n", finalDesc), display, item);
                             tagsList.add(tag);
                             newTagsById.put(uniqueId, tag);
+                            for (String legacyBase : permSection.getStringList("legacy-ids")) {
+                                if (legacyBase == null || legacyBase.isBlank()) continue;
+                                String trimmed = legacyBase.trim();
+                                String legacyUnique = trimmed.contains(":") ? trimmed : (trimmed + ":" + key.toLowerCase());
+                                newLegacyAliases.putIfAbsent(legacyUnique, uniqueId);
+                            }
                             if (!finalPerm.isEmpty()) {
                                 newKnownBasePerms.add(finalPerm.toLowerCase(Locale.ROOT));
                             }
@@ -195,7 +205,7 @@ public class TagManager {
 
         // Atomic swap so concurrent readers (chat, LuckPerms, async stats) never see partial state or throw CME
         this.state = new Snapshot(
-                newCategories, newTagsById, newKnownBasePerms,
+                newCategories, newTagsById, newLegacyAliases, newKnownBasePerms,
                 newCategoryIcons, newCategorySlots, newCategoryMenuSizes, newCategoryBackSlots,
                 newCategoryDescriptions, newCategoryDecos, newViewAllSettings,
                 newCategoryTypes, newCategoryMenuTitles,
@@ -235,7 +245,20 @@ public class TagManager {
     }
 
     public List<Tag> getTags(String category) { return state.categories.getOrDefault(category, List.of()); }
-    public Tag getTagById(String uniqueId) { if (uniqueId == null) return null; return state.tagsById.get(uniqueId); }
+    public String resolveCanonicalId(String uniqueId) {
+        if (uniqueId == null) return null;
+        Snapshot snap = this.state;
+        if (snap.tagsById.containsKey(uniqueId)) return uniqueId;
+        return snap.legacyAliases.getOrDefault(uniqueId, uniqueId);
+    }
+    public Tag getTagById(String uniqueId) {
+        if (uniqueId == null) return null;
+        Snapshot snap = this.state;
+        Tag direct = snap.tagsById.get(uniqueId);
+        if (direct != null) return direct;
+        String canonical = snap.legacyAliases.get(uniqueId);
+        return canonical != null ? snap.tagsById.get(canonical) : null;
+    }
     public int countTotalTags(String categoryDisplay) { return getTags(categoryDisplay).size(); }
 
     public int countUnlockedTags(Player player, String categoryDisplay) {

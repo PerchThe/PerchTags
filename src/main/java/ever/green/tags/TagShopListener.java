@@ -262,13 +262,21 @@ public class TagShopListener implements Listener {
             YamlConfiguration cfg = YamlConfiguration.loadConfiguration(target);
             List<String> cmds = cfg.getStringList("commands");
             if (cmds.isEmpty()) cmds = cfg.getStringList("voucher.commands");
+            String firstMatch = null;
             for (String line : cmds) {
                 Matcher m = LP_PERM_PATTERN.matcher(line);
                 if (m.find()) {
                     String perm = m.group(1);
-                    voucherPermCache.put(cacheKey, perm);
-                    return perm;
+                    if (firstMatch == null) firstMatch = perm;
+                    if (plugin.getTagManager().isKnownBasePermission(perm)) {
+                        voucherPermCache.put(cacheKey, perm);
+                        return perm;
+                    }
                 }
+            }
+            if (firstMatch != null) {
+                voucherPermCache.put(cacheKey, firstMatch);
+                return firstMatch;
             }
         }
 
