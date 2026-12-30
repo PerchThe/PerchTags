@@ -10,36 +10,30 @@ import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import me.clip.placeholderapi.PlaceholderAPI;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ObjectComponent;
 import net.kyori.adventure.text.event.ClickCallback;
-import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.Sound;
-import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.Plugin;
 
-import java.io.File;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Paper 26.3 Dialog for /tags preview [text...]
- * Lets players live-preview custom tags with hex, gradients, formatting, and EvergreenChat emojis/sprites.
+ * Live-previews custom tags inside the menu with hex, gradients, formatting,
+ * and EvergreenChat classic emojis + 26.3 Minecraft sprites.
  */
 public final class TagPreviewDialog {
 
@@ -54,8 +48,6 @@ public final class TagPreviewDialog {
     private static final MiniMessage MINI = MiniMessage.miniMessage();
 
     private final Main plugin;
-    private volatile Map<String, String> emojiCache = Map.of();
-    private volatile long emojiCacheLoadedAt = 0L;
 
     public TagPreviewDialog(Main plugin) {
         this.plugin = plugin;
@@ -68,7 +60,7 @@ public final class TagPreviewDialog {
     private void open(Player player, String draftRaw, boolean isRefresh) {
         String raw = draftRaw == null ? "" : draftRaw.trim();
         Component renderedTag = raw.isEmpty() ? null : renderTag(raw);
-        String plainTag = renderedTag == null ? "" : PlainTextComponentSerializer.plainText().serialize(renderedTag);
+        int visibleLen = renderedTag == null ? 0 : countVisibleLength(renderedTag);
 
         List<DialogBody> bodies = new ArrayList<>();
 
@@ -97,7 +89,7 @@ public final class TagPreviewDialog {
 
         if (renderedTag != null) {
             Component chatLine = buildChatPreviewLine(player, renderedTag);
-            Component lengthLine = color("&8• &7Visible length: &#7db597" + plainTag.length() + " &7characters");
+            Component lengthLine = color("&8• &7Visible length: &#7db597" + visibleLen + " &7characters");
             bodies.add(DialogBody.plainMessage(
                     chatLine.append(Component.newline()).append(lengthLine),
                     330
@@ -122,36 +114,11 @@ public final class TagPreviewDialog {
 
         ActionButton updateBtn = ActionButton.builder(color("&#48ab76Update Preview"))
                 .tooltip(color("&#48ab76Update Preview\n\n&#7db597Click here &fto render your tag above."))
-                .width(146)
+                .width(220)
                 .action(DialogAction.customClick((res, aud) -> {
                     if (!(aud instanceof Player p)) return;
                     String nextRaw = res.getText("tag_text");
                     Bukkit.getScheduler().runTask(plugin, () -> open(p, nextRaw == null ? "" : nextRaw, true));
-                }, opts))
-                .build();
-
-        ActionButton sendChatBtn = ActionButton.builder(color("&#7db597Send to Chat"))
-                .tooltip(color("&#48ab76Print in Chat\n\n&#7db597Click here &fto preview privately in chat with a copy button."))
-                .width(146)
-                .action(DialogAction.customClick((res, aud) -> {
-                    if (!(aud instanceof Player p)) return;
-                    String nextRaw = res.getText("tag_text");
-                    String cleaned = nextRaw == null ? "" : nextRaw.trim();
-                    Bukkit.getScheduler().runTask(plugin, () -> {
-                        p.closeDialog();
-                        if (cleaned.isEmpty()) {
-                            p.sendMessage(color("&8» &cEnter a tag first to preview it in chat."));
-                            return;
-                        }
-                        Component tagComp = renderTag(cleaned);
-                        p.sendMessage(color("&8» &#48ab76Tag Preview:"));
-                        p.sendMessage(buildChatPreviewLine(p, tagComp));
-                        Component copyBtn = color("  &8» &#7db597[Click to copy raw format]")
-                                .hoverEvent(HoverEvent.showText(color("&#7db597Click here &fto copy:\n&f" + cleaned)))
-                                .clickEvent(ClickEvent.copyToClipboard(cleaned));
-                        p.sendMessage(copyBtn);
-                        p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.45f, 1.25f);
-                    });
                 }, opts))
                 .build();
 
@@ -175,7 +142,7 @@ public final class TagPreviewDialog {
                         .body(bodies)
                         .inputs(List.of(tagInput))
                         .build())
-                .type(DialogType.multiAction(List.of(updateBtn, sendChatBtn), closeBtn, 2)));
+                .type(DialogType.multiAction(List.of(updateBtn), closeBtn, 1)));
 
         if (!isRefresh) {
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.4f, 1.15f);
@@ -200,9 +167,8 @@ public final class TagPreviewDialog {
     }
 
     private Component renderTag(String raw) {
-        String withEmojis = applyEvergreenEmojis(raw);
-        Component comp = parseRich(withEmojis);
-        return applyEvergreenSprites(comp);
+        Component comp = parseRich(raw);
+        return applyEvergreenEmojisAndSprites(comp);
     }
 
     private Component parseRich(String input) {
@@ -266,65 +232,32 @@ public final class TagPreviewDialog {
         }
     }
 
-    private String applyEvergreenEmojis(String input) {
-        Map<String, String> map = getEmojiMap();
-        if (map.isEmpty() || !input.contains(":")) return input;
-        String out = input;
-        for (Map.Entry<String, String> e : map.entrySet()) {
-            if (out.contains(e.getKey())) {
-                out = out.replace(e.getKey(), e.getValue());
-            }
-        }
-        return out;
-    }
-
-    private Map<String, String> getEmojiMap() {
-        long now = System.currentTimeMillis();
-        if (now - emojiCacheLoadedAt < 60_000L && !emojiCache.isEmpty()) {
-            return emojiCache;
-        }
-        emojiCacheLoadedAt = now;
-        File file = new File(plugin.getDataFolder().getParentFile(), "EvergreenChat/emojis.yml");
-        if (!file.exists()) return emojiCache;
-        try {
-            YamlConfiguration yml = YamlConfiguration.loadConfiguration(file);
-            ConfigurationSection sec = yml.getConfigurationSection("emojis");
-            if (sec == null) return emojiCache;
-            Map<String, String> loaded = new LinkedHashMap<>();
-            for (String key : sec.getKeys(false)) {
-                String output = sec.getString(key + ".output", "");
-                if (output.isEmpty()) continue;
-                List<String> tokens = sec.getStringList(key + ".tokens");
-                if (tokens.isEmpty()) {
-                    String single = sec.getString(key + ".token", ":" + key + ":");
-                    tokens = List.of(single);
-                }
-                for (String t : tokens) {
-                    if (t != null && !t.isEmpty()) {
-                        loaded.put(t, output);
-                    }
-                }
-            }
-            emojiCache = loaded;
-        } catch (Throwable ignored) {}
-        return emojiCache;
-    }
-
-    private Component applyEvergreenSprites(Component comp) {
+    private Component applyEvergreenEmojisAndSprites(Component comp) {
         try {
             Plugin chat = Bukkit.getPluginManager().getPlugin("EvergreenChat");
             if (chat == null || !chat.isEnabled()) return comp;
             Class<?> spriteUtil = Class.forName("ever.green.util.SpriteUtil", true, chat.getClass().getClassLoader());
-            for (Method m : spriteUtil.getDeclaredMethods()) {
-                if (m.getParameterCount() == 1
-                        && Component.class.isAssignableFrom(m.getParameterTypes()[0])
-                        && Component.class.isAssignableFrom(m.getReturnType())) {
-                    Object res = m.invoke(null, comp);
-                    if (res instanceof Component c) return c;
-                }
-            }
-        } catch (Throwable ignored) {}
+            Method method = spriteUtil.getMethod("applyEmojisAndSprites", Component.class, int.class);
+            Object res = method.invoke(null, comp, 16);
+            if (res instanceof Component c) return c;
+        } catch (Throwable t) {
+            plugin.getLogger().warning("[TagPreview] Failed invoking EvergreenChat SpriteUtil: " + t.getMessage());
+        }
         return comp;
+    }
+
+    private static int countVisibleLength(Component comp) {
+        int plainLen = PlainTextComponentSerializer.plainText().serialize(comp).length();
+        return plainLen + countObjectComponents(comp);
+    }
+
+    private static int countObjectComponents(Component comp) {
+        if (comp == null) return 0;
+        int n = (comp instanceof ObjectComponent) ? 1 : 0;
+        for (Component child : comp.children()) {
+            n += countObjectComponents(child);
+        }
+        return n;
     }
 
     private static ItemStack makeGlowingIcon(Material mat) {
