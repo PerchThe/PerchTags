@@ -31,10 +31,12 @@ import java.util.stream.Collectors;
 public class TagsCommand implements CommandExecutor, TabCompleter {
     private final Main plugin;
     private final AddTagCommand addTagCommand;
+    private final TagPreviewDialog previewDialog;
 
     public TagsCommand(Main plugin, AddTagCommand addTagCommand) {
         this.plugin = plugin;
         this.addTagCommand = addTagCommand;
+        this.previewDialog = new TagPreviewDialog(plugin);
     }
 
     @Override
@@ -96,6 +98,14 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
 
         if (args[0].equalsIgnoreCase("add")) {
             return addTagCommand.handle(player, args);
+        }
+
+        if (args[0].equalsIgnoreCase("preview")) {
+            String draft = args.length > 1
+                    ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length))
+                    : "";
+            previewDialog.open(player, draft);
+            return true;
         }
 
         plugin.getGUIManager().openMainMenu(player);
@@ -280,6 +290,7 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
         List<String> completions = new ArrayList<>();
 
         if (args.length == 1) {
+            completions.add("preview");
             if (hasAdminPerm(sender, "evergreentags.add", "perchtags.add")) completions.add("add");
             if (hasAdminPerm(sender, "evergreentags.reload", "perchtags.reload")) completions.add("reload");
             if (hasAdminPerm(sender, "evergreentags.clearfavorites", "perchtags.clearfavorites")) completions.add("clearfavorites");
