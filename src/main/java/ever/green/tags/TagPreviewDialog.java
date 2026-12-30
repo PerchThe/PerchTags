@@ -82,10 +82,6 @@ public final class TagPreviewDialog {
                 color("&7Supports &#7db597&#RRGGBB&7, &#7db597<gradient:#hex:#hex>&7, &#7db597&l&7/&#7db597&o&7, and &#7db597:emoji:&7."),
                 320
         ));
-        bodies.add(DialogBody.plainMessage(
-                color("<gradient:#48ab76:#7db597>⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯</gradient>"),
-                320
-        ));
 
         if (renderedTag != null) {
             Component chatLine = buildChatPreviewLine(player, renderedTag);
