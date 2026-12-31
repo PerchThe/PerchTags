@@ -72,7 +72,7 @@ public final class TagPreviewDialog {
                 .width(20)
                 .height(20)
                 .build());
-        bodies.add(DialogBody.plainMessage(color("&#48ab76Tag Preview"), 320));
+        bodies.add(DialogBody.plainMessage(color("&8• &#48ab76Tag Preview &8•"), 320));
 
         bodies.add(DialogBody.plainMessage(
                 color("&fTest how your tag looks before opening a ticket."),
