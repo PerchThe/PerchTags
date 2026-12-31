@@ -72,6 +72,7 @@ public final class TagPreviewDialog {
                 .width(20)
                 .height(20)
                 .build());
+        bodies.add(DialogBody.plainMessage(color("&#48ab76Tag Preview"), 320));
 
         bodies.add(DialogBody.plainMessage(
                 color("&fTest how your tag looks in chat before submitting a tag ticket."),
@@ -130,7 +131,7 @@ public final class TagPreviewDialog {
                 .build();
 
         Dialog dialog = Dialog.create(b -> b.empty()
-                .base(DialogBase.builder(color("&#48ab76Tag Preview"))
+                .base(DialogBase.builder(Component.empty())
                         .canCloseWithEscape(true)
                         .pause(false)
                         .afterAction(DialogBase.DialogAfterAction.NONE)
