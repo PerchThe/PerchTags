@@ -67,7 +67,6 @@ public final class TagPreviewDialog {
         String headerLine = "&#48ab76Custom Tag Preview";
         int headerW = Math.min(340, Math.max(150, estimateTextWidth(headerLine) + 16));
         bodies.add(DialogBody.item(makeGlowingIcon(Material.NAME_TAG))
-                .description(DialogBody.plainMessage(color(headerLine), headerW))
                 .showDecorations(false)
                 .showTooltip(false)
                 .width(20)
