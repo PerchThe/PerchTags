@@ -75,13 +75,21 @@ public final class TagPreviewDialog {
         bodies.add(DialogBody.plainMessage(color("&#48ab76Tag Preview"), 320));
 
         bodies.add(DialogBody.plainMessage(
-                color("&fTest how your tag looks in chat before submitting a tag ticket."),
-                320
+                color("&fTest how your tag looks before opening a ticket."),
+                340
         ));
-        bodies.add(DialogBody.plainMessage(
-                color("&7Supports &#7db597&#RRGGBB&7, &#7db597<gradient:#hex:#hex>&7, &#7db597&l&7/&#7db597&o&7, and &#7db597:emoji:&7."),
-                320
-        ));
+        Component supportsLine = color("&7Supports ")
+                .append(Component.text("&#RRGGBB", net.kyori.adventure.text.format.TextColor.color(0x7db597)))
+                .append(color("&7, "))
+                .append(Component.text("<gradient:#hex:#hex>", net.kyori.adventure.text.format.TextColor.color(0x7db597)))
+                .append(color("&7, "))
+                .append(Component.text("&l", net.kyori.adventure.text.format.TextColor.color(0x7db597)))
+                .append(color("&7/"))
+                .append(Component.text("&o", net.kyori.adventure.text.format.TextColor.color(0x7db597)))
+                .append(color("&7, and "))
+                .append(Component.text(":emoji:", net.kyori.adventure.text.format.TextColor.color(0x7db597)))
+                .append(color("&7."));
+        bodies.add(DialogBody.plainMessage(supportsLine, 340));
 
         if (renderedTag != null) {
             Component chatLine = buildChatPreviewLine(player, renderedTag);
@@ -159,7 +167,7 @@ public final class TagPreviewDialog {
         return prefix
                 .append(color("&f" + player.getName() + " "))
                 .append(renderedTag)
-                .append(color("&7: &fHello Evergreen!"));
+                .append(color("&f: Hello Evergreen!"));
     }
 
     private Component renderTag(String raw) {
