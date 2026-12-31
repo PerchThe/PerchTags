@@ -24,7 +24,7 @@ messages:
 gui-tag-status:
   spacer: ""
   favourited: "&f⭐ &#48ab76Favourited"
-  equipped: "&f» &#48ab76Equipped"
+  equipped: "&8» &#48ab76Equipped"
 
 gui-tag-description-extra:
   - ''
