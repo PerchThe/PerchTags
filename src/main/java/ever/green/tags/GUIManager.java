@@ -657,7 +657,11 @@ public class GUIManager implements Listener {
         String shown = tag != null ? tag.getDisplay() : uniqueId;
         shown = stripNoSpacePrefix(shown);
 
-        p.sendMessage(ColorUtils.translate(plugin.getConfig().getString("messages.tag-set").replace("%tag%", ColorUtils.translate(shown))));
+        String template = plugin.getConfig().getString("messages.tag-set", "&8» &fEquipped tag %tag%");
+        String legacy = ColorUtils.translate(template.replace("%tag%", ColorUtils.translate(shown)));
+        Component msg = Main.applyEvergreenSprites(
+                LegacyComponentSerializer.legacySection().deserialize(legacy), 6);
+        p.sendMessage(msg);
     }
 
     public String getActiveTagId(Player p) {

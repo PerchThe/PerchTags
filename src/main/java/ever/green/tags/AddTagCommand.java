@@ -536,7 +536,9 @@ public class AddTagCommand implements Listener {
         for (Map.Entry<String, String> e : placeholders.entrySet()) {
             msg = msg.replace("{" + e.getKey() + "}", e.getValue());
         }
-        player.sendMessage(ColorUtils.translate(msg));
+        String legacy = ColorUtils.translate(msg);
+        player.sendMessage(Main.applyEvergreenSprites(
+                net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(legacy), 6));
     }
 
     private static final class Session {
