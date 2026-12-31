@@ -146,10 +146,20 @@ public class Main extends JavaPlugin {
     public static Component applyEvergreenSprites(Component input, int maxReplacements) {
         if (input == null) return Component.empty();
         try {
-            Class<?> utilClass = Class.forName("ever.green.util.SpriteUtil");
-            java.lang.reflect.Method method = utilClass.getMethod("applySprites", Component.class, int.class);
-            Object result = method.invoke(null, input, maxReplacements);
-            if (result instanceof Component c) return c;
+            org.bukkit.plugin.Plugin chat = org.bukkit.Bukkit.getPluginManager().getPlugin("EvergreenChat");
+            ClassLoader cl = (chat != null && chat.isEnabled())
+                    ? chat.getClass().getClassLoader()
+                    : Main.class.getClassLoader();
+            Class<?> utilClass = Class.forName("ever.green.util.SpriteUtil", true, cl);
+            try {
+                java.lang.reflect.Method both = utilClass.getMethod("applyEmojisAndSprites", Component.class, int.class);
+                Object result = both.invoke(null, input, maxReplacements);
+                if (result instanceof Component c) return c;
+            } catch (NoSuchMethodException ignored) {
+                java.lang.reflect.Method method = utilClass.getMethod("applySprites", Component.class, int.class);
+                Object result = method.invoke(null, input, maxReplacements);
+                if (result instanceof Component c) return c;
+            }
         } catch (Throwable ignored) {}
         return input;
     }

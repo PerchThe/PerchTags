@@ -1,6 +1,10 @@
 package ever.green.tags;
 
 import me.clip.placeholderapi.PlaceholderAPI;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -89,13 +93,66 @@ public class GUIManager implements Listener {
         return v == null ? fallback : v;
     }
 
+    private static final int CHEST_TITLE_PIXEL_WIDTH = 170;
+
+    private Component toNonItalicComponent(Player player, String raw) {
+        if (raw == null || raw.isEmpty()) return Component.empty();
+        String legacy = format(player, raw);
+        Component comp = LegacyComponentSerializer.legacySection()
+                .deserialize(legacy)
+                .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+        return Main.applyEvergreenSprites(comp, 6);
+    }
+
+    private Component centerGuiTitle(Player player, String rawTitle) {
+        if (rawTitle == null || rawTitle.isEmpty()) return Component.empty();
+        String trimmed = rawTitle.trim();
+        String formatted = format(player, trimmed);
+        Component comp = LegacyComponentSerializer.legacySection().deserialize(formatted);
+        String plain = PlainTextComponentSerializer.plainText().serialize(comp);
+        int px = estimatePixelWidth(plain);
+        int spaces = Math.max(0, (CHEST_TITLE_PIXEL_WIDTH - px) / 8);
+        if (spaces <= 0) return comp;
+        return Component.text(" ".repeat(spaces)).append(comp);
+    }
+
+    private static int estimatePixelWidth(String plain) {
+        if (plain == null || plain.isEmpty()) return 0;
+        int w = 0;
+        for (int i = 0; i < plain.length(); i++) {
+            char c = plain.charAt(i);
+            w += switch (c) {
+                case 'i', '!', '.', ',', ':', ';', '|' -> 2;
+                case '\'', 'l', '`' -> 3;
+                case 'I', 't', ' ', '[', ']', '•' -> 4;
+                case '"', '*', '(', ')', '{', '}', '<', '>', 'f', 'k' -> 5;
+                default -> 6;
+            };
+        }
+        return w;
+    }
+
+    private Component buildChatPreviewPrefix(Player player) {
+        Component prefix = Component.empty();
+        if (hasPapi()) {
+            try {
+                String rawPrefix = PlaceholderAPI.setPlaceholders(player, "%luckperms_prefix%");
+                if (rawPrefix != null && !rawPrefix.isBlank() && !rawPrefix.contains("%")) {
+                    prefix = toNonItalicComponent(player, rawPrefix.trim()).append(Component.text(" ").decoration(TextDecoration.ITALIC, false));
+                }
+            } catch (Throwable ignored) {}
+        }
+        Component nameComp = toNonItalicComponent(player, "&f" + player.getName());
+        return prefix.append(nameComp);
+    }
+
     private List<String> getGuiExtraDescription() {
         List<String> extra = plugin.getConfig().getStringList("gui-tag-description-extra");
         if (extra != null && !extra.isEmpty()) return extra;
         List<String> fallback = new ArrayList<>();
         fallback.add("");
-        fallback.add("&eShift click &fto favourite.");
-        fallback.add("&eClick here&f to apply!");
+        fallback.add("&#7db597Left Click &fto equip");
+        fallback.add("&#7db597Shift Click &fto favourite");
         return fallback;
     }
 
@@ -103,7 +160,7 @@ public class GUIManager implements Listener {
         player.getPersistentDataContainer().remove(viewAllKey);
 
         int size = plugin.getConfig().getInt("main-menu.size", 27);
-        Inventory gui = Bukkit.createInventory(new EvergreenMenuHolder(), size, format(player, plugin.getConfig().getString("main-menu.title")));
+        Inventory gui = Bukkit.createInventory(new EvergreenMenuHolder(), size, centerGuiTitle(player, plugin.getConfig().getString("main-menu.title")));
 
         applyDecorations(player, gui, plugin.getConfig().getConfigurationSection("main-menu.decorations"), size);
         renderClearButton(player, gui, size);
@@ -138,7 +195,7 @@ public class GUIManager implements Listener {
     public void openTagMenu(Player player, String categoryName, int page) {
         int size = plugin.getTagManager().getMenuSize(categoryName);
         String title = plugin.getTagManager().getMenuTitle(categoryName);
-        Inventory gui = Bukkit.createInventory(new EvergreenMenuHolder(), size, format(player, title));
+        Inventory gui = Bukkit.createInventory(new EvergreenMenuHolder(), size, centerGuiTitle(player, title));
 
         applyDecorations(player, gui, plugin.getTagManager().getDecos(categoryName), size);
         renderClearButton(player, gui, size);
@@ -199,6 +256,10 @@ public class GUIManager implements Listener {
         int slot = start;
 
         List<String> guiExtra = getGuiExtraDescription();
+        Component chatPrefix = buildChatPreviewPrefix(player);
+        Component previewHeader = toNonItalicComponent(player, "&7Chat Preview:");
+        Component previewSuffix = toNonItalicComponent(player, "&7: &fHello!");
+        Component spaceComp = Component.text(" ").decoration(TextDecoration.ITALIC, false);
 
         for (int i = startIdx; i < endIdx; i++) {
             Tag tag = tagsToDisplay.get(i);
@@ -216,36 +277,44 @@ public class GUIManager implements Listener {
 
             ItemMeta meta = item.getItemMeta();
             if (meta != null) {
-                String cleanName = stripNoSpacePrefix(tag.getDisplay());
-                net.kyori.adventure.text.Component displayComp = net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
-                        .deserialize(format(player, cleanName))
-                        .decorationIfAbsent(net.kyori.adventure.text.format.TextDecoration.ITALIC, net.kyori.adventure.text.format.TextDecoration.State.FALSE);
-                meta.displayName(Main.applyEvergreenSprites(displayComp, 4));
+                String rawDisplay = tag.getDisplay();
+                boolean noSpace = rawDisplay != null && rawDisplay.startsWith("-");
+                String cleanName = stripNoSpacePrefix(rawDisplay);
+                Component displayComp = toNonItalicComponent(player, cleanName);
+                meta.displayName(displayComp);
 
-                List<String> loreRaw = new ArrayList<>();
+                List<Component> loreComponents = new ArrayList<>();
 
                 String desc = tag.getDescription();
                 if (desc != null && !desc.isEmpty()) {
                     for (String line : desc.split("\n")) {
-                        loreRaw.add("&#AAAAAA" + line);
+                        loreComponents.add(toNonItalicComponent(player, "&#AAAAAA" + line));
                     }
                 }
 
+                // Live chat preview directly inside the tag item's lore
+                loreComponents.add(Component.empty());
+                loreComponents.add(previewHeader);
+                Component previewLine = noSpace
+                        ? chatPrefix.append(displayComp).append(previewSuffix)
+                        : chatPrefix.append(spaceComp).append(displayComp).append(previewSuffix);
+                loreComponents.add(previewLine);
+
                 for (String line : guiExtra) {
-                    loreRaw.add(line);
+                    loreComponents.add(toNonItalicComponent(player, line));
                 }
 
                 if (plugin.getTagStatsManager() != null) {
                     String basePerm = tag.getPermission().split(":")[0];
                     int ownerCount = plugin.getTagStatsManager().getOwnerCount(basePerm);
                     if (ownerCount >= 0) {
-                        loreRaw.add("&7Owned by: &#7db597" + ownerCount + (ownerCount == 1 ? " player" : " players"));
+                        loreComponents.add(toNonItalicComponent(player, "&7Owned by: &#7db597" + ownerCount + (ownerCount == 1 ? " player" : " players")));
                     }
                 }
 
                 if (!hasPerm) {
-                    loreRaw.add("");
-                    loreRaw.add("&8»&7 Not Owned");
+                    loreComponents.add(Component.empty());
+                    loreComponents.add(toNonItalicComponent(player, "&8» &7Not Owned"));
                 } else {
                     if (isFav) {
                         meta.addEnchant(Enchantment.UNBREAKING, 1, true);
@@ -253,15 +322,15 @@ public class GUIManager implements Listener {
                     }
 
                     if (isFav || isEquipped) {
-                        loreRaw.add(spacerLine);
-                        if (isFav) loreRaw.add(favLine);
-                        if (isEquipped) loreRaw.add(eqLine);
+                        loreComponents.add(toNonItalicComponent(player, spacerLine));
+                        if (isFav) loreComponents.add(toNonItalicComponent(player, favLine));
+                        if (isEquipped) loreComponents.add(toNonItalicComponent(player, eqLine));
                     }
 
                     meta.getPersistentDataContainer().set(tagIdKey, PersistentDataType.STRING, tag.getPermission());
                 }
 
-                meta.setLore(format(player, loreRaw));
+                meta.lore(loreComponents);
                 item.setItemMeta(meta);
 
                 if (slot <= end) gui.setItem(slot++, item);
@@ -293,7 +362,7 @@ public class GUIManager implements Listener {
 
         if (meta != null) {
             String displayName = (local != null && local.contains("display-name")) ? local.getString("display-name")
-                    : (global != null ? global.getString("display-name", "&e&lView All Tags") : "&e&lView All Tags");
+                    : (global != null ? global.getString("display-name", "&#48ab76View All Tags") : "&#48ab76View All Tags");
 
             meta.setDisplayName(format(player, displayName));
 
@@ -307,12 +376,13 @@ public class GUIManager implements Listener {
                 loreRaw.add("{status}");
             }
 
-            String statusText = isActive ? "&a&l✔ SHOWING ALL" : "&c&l✖ SHOWING OWNED";
+            String statusText = isActive ? "&#48ab76✔ SHOWING ALL" : "&c✖ SHOWING OWNED";
             boolean sortRecent = player.getPersistentDataContainer().has(sortRecentKey, PersistentDataType.BYTE);
             List<String> finalLore = new ArrayList<>();
             for (String line : loreRaw) finalLore.add(line.replace("{status}", statusText));
             finalLore.add("");
-            finalLore.add("&#7db597Right-click &fto sort: " + (sortRecent ? "&#48ab76Most Recent" : "&fDefault"));
+            finalLore.add("&#7db597Left Click &fto toggle all/owned");
+            finalLore.add("&#7db597Right Click &fto sort: " + (sortRecent ? "&#48ab76Most Recent" : "&fDefault"));
 
             meta.setLore(format(player, finalLore));
             meta.getPersistentDataContainer().set(navActionKey, PersistentDataType.STRING, "toggle_view");

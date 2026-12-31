@@ -23,44 +23,44 @@ messages:
 
 gui-tag-status:
   spacer: ""
-  favourited: "&f⭐ &eFavourited"
-  equipped: "&f» &eEquipped"
+  favourited: "&f⭐ &#48ab76Favourited"
+  equipped: "&f» &#48ab76Equipped"
 
 gui-tag-description-extra:
   - ''
-  - '&eShift click &fto favourite.'
-  - '&eClick here&f to apply!'
+  - '&#7db597Left Click &fto equip'
+  - '&#7db597Shift Click &fto favourite'
 
 gui-text:
-  back-button: "&#FFBB00&lBack"
-  next-page: "&#FFBB00Next Page"
-  prev-page: "&#FFBB00Prev Page"
-  active-prefix: "&#55FF55● "
-  favorite-prefix: "&#FFD700⭐ "
-  lore-equipped: "&#55FF55Equipped"
-  lore-click-to-equip: "&#BBBBBBClick to Equip"
-  lore-shift-click-favorite: "&#FFBB00Shift-Click to Favorite"
+  back-button: "&8« &cReturn"
+  next-page: "&8» &#48ab76Next Page"
+  prev-page: "&8« &cPrevious Page"
+  active-prefix: "&#48ab76● "
+  favorite-prefix: "&#48ab76⭐ "
+  lore-equipped: "&#48ab76Equipped"
+  lore-click-to-equip: "&#7db597Left Click &fto equip"
+  lore-shift-click-favorite: "&#7db597Shift Click &fto favourite"
 
 
 items:
-  back-button: "ARROW"
+  back-button: "RED_STAINED_GLASS_PANE"
   next-page-item: "LIME_STAINED_GLASS_PANE"
   prev-page-item: "RED_STAINED_GLASS_PANE"
 
 sounds:
-  click: { sound: "UI_BUTTON_CLICK", volume: 1.0, pitch: 1.0 }
-  equip: { sound: "ENTITY_PLAYER_LEVELUP", volume: 1.0, pitch: 1.2 }
-  remove: { sound: "BLOCK_ANVIL_BREAK", volume: 0.8, pitch: 1.0 }
+  click: { sound: "UI_BUTTON_CLICK", volume: 0.2, pitch: 1.0 }
+  equip: { sound: "ENTITY_PLAYER_LEVELUP", volume: 0.2, pitch: 1.2 }
+  remove: { sound: "BLOCK_ANVIL_BREAK", volume: 0.1, pitch: 1.0 }
 
 main-menu:
-  title: "&#FFBB00EvergreenTags Categories"
-  size: 27
+  title: "&8• &#48ab76Tags &8•"
+  size: 54
   decorations:
-    yellow_stained_glass_pane:
-      slots: [0, 1, 2, 3, 5, 6, 7, 8, 18, 19, 20, 21, 22, 23, 24, 25, 26]
+    white_stained_glass_pane:
+      slots: [0, 8, 45, 53]
       name: " "
-    orange_stained_glass_pane:
-      slots: [9, 17]
+    green_stained_glass_pane:
+      slots: [1, 2, 3, 4, 5, 6, 7, 9, 10, 16, 17, 36, 37, 43, 44, 46, 47, 48, 50, 51, 52]
       name: " "
 
 clear-tag-button:
