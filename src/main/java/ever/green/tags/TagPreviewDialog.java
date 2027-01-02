@@ -116,7 +116,7 @@ public final class TagPreviewDialog {
                 .lifetime(Duration.ofMinutes(30))
                 .build();
 
-        ActionButton updateBtn = ActionButton.builder(color("&#48ab76Update Preview"))
+        ActionButton updateBtn = ActionButton.builder(color("&fUpdate Preview"))
                 .tooltip(color("&#48ab76Update Preview\n\n&#7db597Click here &fto render your tag above."))
                 .width(220)
                 .action(DialogAction.customClick((res, aud) -> {
@@ -126,7 +126,7 @@ public final class TagPreviewDialog {
                 }, opts))
                 .build();
 
-        ActionButton closeBtn = ActionButton.builder(color("&cClose"))
+        ActionButton closeBtn = ActionButton.builder(color("&#ffb3b3Close"))
                 .tooltip(color("&#7db597Click here &fto close this menu."))
                 .width(120)
                 .action(DialogAction.customClick((res, aud) -> {
