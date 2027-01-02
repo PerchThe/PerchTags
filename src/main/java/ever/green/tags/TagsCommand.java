@@ -2,6 +2,9 @@ package ever.green.tags;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.luckperms.api.LuckPerms;
+import net.luckperms.api.LuckPermsProvider;
+import net.luckperms.api.model.user.User;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -26,9 +29,13 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class TagsCommand implements CommandExecutor, TabCompleter {
+    private static final Pattern SAFE_REQ_ID = Pattern.compile("^[A-Za-z0-9_-]{4,32}$");
     private final Main plugin;
     private final AddTagCommand addTagCommand;
     private final TagPreviewDialog previewDialog;
@@ -67,6 +74,19 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
+        if (args.length > 0 && args[0].equalsIgnoreCase("playerinfo")) {
+            if (!hasAdminPerm(sender, "evergreentags.admin", "perchtags.admin")) {
+                sender.sendMessage(ColorUtils.translate("&cNo permission."));
+                return true;
+            }
+            if (args.length < 3) {
+                sender.sendMessage(ColorUtils.translate("&cUsage: /tags playerinfo <player> <requestId>"));
+                return true;
+            }
+            handlePlayerInfo(sender, args[1], args[2]);
+            return true;
+        }
+
         if (args.length > 0 && args[0].equalsIgnoreCase("clearfavorites")) {
             if (!hasAdminPerm(sender, "evergreentags.clearfavorites", "perchtags.clearfavorites")) {
                 sender.sendMessage(ColorUtils.translate("&cNo permission."));
@@ -87,7 +107,7 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
         }
 
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("Console usage: /tags reload | /tags takevoucher <player> [requestId] | /tags clearfavorites <player>");
+            sender.sendMessage("Console usage: /tags reload | /tags takevoucher <player> [requestId] | /tags playerinfo <player> <requestId> | /tags clearfavorites <player>");
             return true;
         }
 
@@ -208,6 +228,105 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
             String msg = "OpenInv check failed for " + targetName + ": " + ex.getMessage();
             sender.sendMessage(ColorUtils.translate("&c" + msg));
             writeVoucherResult(reqId, "NOT_FOUND", msg);
+        }
+    }
+
+    private void handlePlayerInfo(CommandSender sender, String targetName, String reqId) {
+        if (reqId == null || !SAFE_REQ_ID.matcher(reqId).matches()) {
+            sender.sendMessage(ColorUtils.translate("&cInvalid requestId."));
+            return;
+        }
+
+        Player online = Bukkit.getPlayerExact(targetName);
+        UUID immediateUuid = null;
+        String immediateName = targetName;
+        if (online != null) {
+            immediateUuid = online.getUniqueId();
+            immediateName = online.getName();
+        } else {
+            OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(targetName);
+            if (cached != null) {
+                immediateUuid = cached.getUniqueId();
+                if (cached.getName() != null && !cached.getName().isEmpty()) {
+                    immediateName = cached.getName();
+                }
+            }
+        }
+
+        final UUID initialUuid = immediateUuid;
+        final String initialName = immediateName;
+
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            String prefix = "";
+            String displayName = initialName;
+            try {
+                LuckPerms lp = LuckPermsProvider.get();
+                UUID uuid = initialUuid;
+                if (uuid == null) {
+                    uuid = lp.getUserManager().lookupUniqueId(targetName).join();
+                }
+
+                if (uuid != null) {
+                    User lpUser = lp.getUserManager().getUser(uuid);
+                    if (lpUser == null) {
+                        lpUser = lp.getUserManager().loadUser(uuid).join();
+                    }
+                    if (lpUser != null) {
+                        String rawPrefix = lpUser.getCachedData().getMetaData().getPrefix();
+                        if (rawPrefix != null) {
+                            prefix = rawPrefix;
+                        }
+                        if (lpUser.getUsername() != null && !lpUser.getUsername().isEmpty()) {
+                            displayName = lpUser.getUsername();
+                        }
+                    }
+
+                    String nick = lookupEssentialsNickname(uuid, displayName);
+                    if (nick != null && !nick.isEmpty()) {
+                        displayName = nick;
+                    }
+                }
+            } catch (Throwable ex) {
+                plugin.getLogger().warning("playerinfo lookup failed for " + targetName + ": " + ex.getMessage());
+            }
+
+            writePlayerInfoResult(reqId, prefix, displayName);
+        });
+    }
+
+    private String lookupEssentialsNickname(UUID uuid, String fallbackName) {
+        try {
+            Plugin ess = Bukkit.getPluginManager().getPlugin("Essentials");
+            if (ess == null || !ess.isEnabled()) return null;
+            Object user = ess.getClass().getMethod("getUser", UUID.class).invoke(ess, uuid);
+            if (user == null && fallbackName != null) {
+                user = ess.getClass().getMethod("getUser", String.class).invoke(ess, fallbackName);
+            }
+            if (user == null) return null;
+            Object nickObj = user.getClass().getMethod("getNickname").invoke(user);
+            if (nickObj instanceof String nick && !nick.trim().isEmpty()) {
+                return nick.trim();
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private void writePlayerInfoResult(String reqId, String prefix, String displayName) {
+        try {
+            String safePrefix = prefix == null ? "" : prefix.replace("\r", "").replace("\n", "");
+            String safeName = displayName == null ? "" : displayName.replace("\r", "").replace("\n", "");
+            File file = new File(plugin.getDataFolder(), "playerinfo_" + reqId + ".txt");
+            String payload = reqId + "\n" + safePrefix + "\n" + safeName + "\n";
+            Files.writeString(file.toPath(), payload, StandardCharsets.UTF_8);
+            Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, () -> {
+                try {
+                    Files.deleteIfExists(file.toPath());
+                } catch (Exception ignored) {
+                }
+            }, 600L);
+        } catch (Exception ex) {
+            plugin.getLogger().warning("Failed to write playerinfo_" + reqId + ".txt: " + ex.getMessage());
         }
     }
 
