@@ -19,6 +19,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemFlag;
@@ -32,11 +33,27 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class GUIManager implements Listener {
+    public record ReturnTarget(String label, String command, boolean console) {}
+
+    public static ReturnTarget resolveReturnTarget(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case "preferences", "toggle", "toggles" -> new ReturnTarget("Preferences", "preferences", false);
+            case "guide" -> new ReturnTarget("Guide", "guide", false);
+            case "features" -> new ReturnTarget("Guide", "dm open features %player%", true);
+            default -> null;
+        };
+    }
+
     private final Main plugin;
     private final NamespacedKey categoryKey, activeTagKey, favoriteKey, pageKey, tagIdKey, navActionKey, viewAllKey, sortRecentKey, unlockTimesKey;
+    private final Map<UUID, ReturnTarget> returnTargets = new ConcurrentHashMap<>();
 
     public GUIManager(Main plugin) {
         this.plugin = plugin;
@@ -57,6 +74,7 @@ public class GUIManager implements Listener {
     }
 
     public void closeAllMenus() {
+        returnTargets.clear();
         for (Player p : Bukkit.getOnlinePlayers()) {
             Inventory top = p.getOpenInventory().getTopInventory();
             if (top != null && top.getHolder() instanceof EvergreenMenuHolder) p.closeInventory();
@@ -157,6 +175,19 @@ public class GUIManager implements Listener {
     }
 
     public void openMainMenu(Player player) {
+        openMainMenu(player, null);
+    }
+
+    public void openMainMenu(Player player, ReturnTarget returnTarget) {
+        if (returnTarget != null) {
+            returnTargets.put(player.getUniqueId(), returnTarget);
+        } else {
+            returnTargets.remove(player.getUniqueId());
+        }
+        openMainMenuInternal(player);
+    }
+
+    private void openMainMenuInternal(Player player) {
         player.getPersistentDataContainer().remove(viewAllKey);
 
         int size = plugin.getConfig().getInt("main-menu.size", 27);
@@ -164,6 +195,7 @@ public class GUIManager implements Listener {
 
         applyDecorations(player, gui, plugin.getConfig().getConfigurationSection("main-menu.decorations"), size);
         renderClearButton(player, gui, size);
+        renderExternalBackButton(player, gui, size);
 
         plugin.getTagManager().getCategories().forEach((name, tags) -> {
             ItemStack item = new ItemStack(plugin.getTagManager().getIcon(name));
@@ -421,6 +453,21 @@ public class GUIManager implements Listener {
         return i;
     }
 
+    private void renderExternalBackButton(Player player, Inventory gui, int size) {
+        ReturnTarget rt = returnTargets.get(player.getUniqueId());
+        if (rt == null || size <= 0) return;
+        Material backMat = getSafeMaterial(plugin.getConfig().getString("items.back-button"), Material.RED_STAINED_GLASS_PANE);
+        ItemStack item = new ItemStack(backMat);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.setDisplayName(format(player, "&8« &cBack to " + rt.label()));
+            meta.setLore(format(player, List.of("&#7db597Click here &fto return to " + rt.label() + ".")));
+            meta.getPersistentDataContainer().set(navActionKey, PersistentDataType.STRING, "external_back");
+            item.setItemMeta(meta);
+        }
+        gui.setItem(0, item);
+    }
+
     private void renderClearButton(Player player, Inventory gui, int size) {
         ConfigurationSection clearBtn = plugin.getConfig().getConfigurationSection("clear-tag-button");
         if (clearBtn == null) return;
@@ -456,7 +503,23 @@ public class GUIManager implements Listener {
 
         if (action != null) {
             switch (action) {
-                case "back" -> openMainMenu(player);
+                case "back" -> openMainMenuInternal(player);
+                case "external_back" -> {
+                    ReturnTarget rt = returnTargets.remove(player.getUniqueId());
+                    playSound(player, "click");
+                    player.closeInventory();
+                    if (rt != null) {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!player.isOnline()) return;
+                            if (rt.console()) {
+                                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), rt.command().replace("%player%", player.getName()));
+                            } else {
+                                player.performCommand(rt.command());
+                            }
+                        });
+                    }
+                    return;
+                }
                 case "next" -> openTagMenu(player, category, currentPage + 1);
                 case "prev" -> openTagMenu(player, category, Math.max(0, currentPage - 1));
                 case "clear" -> { removeActiveTag(player); player.closeInventory(); }
@@ -612,6 +675,11 @@ public class GUIManager implements Listener {
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         revalidateEquippedTag(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        returnTargets.remove(event.getPlayer().getUniqueId());
     }
 
     public void revalidateEquippedTag(Player p) {

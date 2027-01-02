@@ -116,6 +116,12 @@ public class TagsCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
+        if (args.length >= 2 && (args[0].equalsIgnoreCase("--from") || args[0].equalsIgnoreCase("--back") || args[0].equalsIgnoreCase("from"))) {
+            GUIManager.ReturnTarget rt = GUIManager.resolveReturnTarget(args[1]);
+            plugin.getGUIManager().openMainMenu(player, rt);
+            return true;
+        }
+
         if (args[0].equalsIgnoreCase("add")) {
             return addTagCommand.handle(player, args);
         }
